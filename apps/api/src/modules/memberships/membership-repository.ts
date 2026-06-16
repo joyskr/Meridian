@@ -277,6 +277,41 @@ export class MembershipRepository {
       [sessionId]
     );
   }
+
+  async createAuditLog(log: {
+    id: string;
+    organizationId: string;
+    actorUserId: string;
+    actorMembershipId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+    details: string;
+  }) {
+    await this.database.query(
+      `INSERT INTO audit_logs (
+         id,
+         organization_id,
+         actor_user_id,
+         actor_membership_id,
+         action,
+         entity_type,
+         entity_id,
+         details
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        log.id,
+        log.organizationId,
+        log.actorUserId,
+        log.actorMembershipId,
+        log.action,
+        log.entityType,
+        log.entityId,
+        log.details
+      ]
+    );
+  }
 }
 
 function transactionalDatabase(client: Queryable): Database {

@@ -195,79 +195,98 @@
 - [x] Implement payout line-item calculation
 - [x] Implement payout list and detail reads
 - [x] Add payout calculation integration coverage
-- [ ] Add payout golden-data tests
+- [x] Add payout golden-data tests
 
 ### 7.2 Approval, Export, and Reconciliation
 
 - [x] Implement payout batch approval flow
 - [x] Implement payout export flow
 - [x] Implement payout reconciliation flow
-- [ ] Implement payout adjustment flow
-- [ ] Implement payout management UI
+- [x] Review and freeze payout adjustment architecture
+- [x] Implement payout adjustment flow
+- [x] Implement payout management UI
+- [x] Add payout adjustment history UI
+- [x] Add payout adjustment golden-data fixtures
 - [x] Add finance workflow regression tests
+- [x] Reject payout adjustments on draft batches
+- [x] Expose original versus effective payout batch totals
+- [x] Extend payout-adjustment failed-attempt audit coverage for validation and RBAC denials
 
 ## Phase 8 - Reporting System
 
 ### 8.1 Reporting Read Models
 
-- [ ] Define reporting contracts in `API_CONTRACT.md`
-- [ ] Implement reporting aggregates and read models
-- [ ] Implement summary, performance, conversions, and payouts report endpoints
-- [ ] Add report aggregation validation and golden-data tests
+- [x] Review and freeze reporting architecture
+- [x] Define reporting contracts in `API_CONTRACT.md`
+- [x] Implement reporting aggregates and read models
+- [x] Implement reporting endpoints: traffic, conversions, financial, and payout batches
+- [x] Implement read-only reporting metrics for clicks, unique clicks, conversion status counts, payout totals, adjustment totals, effective payout totals, and explicit event conversion rate semantics
+- [x] Implement reporting time-bucket handling for `clicked_at`, `received_at`, `finalized_at`, and payout batch lifecycle timestamps
+- [x] Implement simple read-only reporting table screens
+- [x] Implement CSV-only report export on reporting endpoints
+- [x] Add report aggregation validation and golden-data tests
 
 ### 8.2 Reporting UI and Exports
 
-- [ ] Implement reporting dashboard and drilldown screens
-- [ ] Implement report filter and sorting UI
-- [ ] Implement report export request and status flow
-- [ ] Add reporting export and performance tests
+- [x] Implement report date-range, bucket-selection, and dimension-selection filters
+- [x] Implement report-table column sorting UI
+- [x] Implement report-table pagination with page size and page navigation
+- [x] Add reporting filter, sorting, pagination, CSV, and deterministic golden-data tests
 
 ## Phase 9 - Billing and Entitlements
 
 ### 9.1 Subscription State
 
-- [ ] Define billing contracts in `API_CONTRACT.md`
-- [ ] Implement subscription read and update flows
-- [ ] Implement plan catalog exposure
-- [ ] Implement billing views in `apps/web`
-- [ ] Add billing integration tests
+- [x] Review and freeze MVP billing and subscription architecture
+- [x] Define billing contracts in `API_CONTRACT.md`
+- [x] Implement subscription read and platform-admin mutation flows
+- [x] Implement plan catalog exposure
+- [x] Implement owner/admin billing read views in `apps/web`
+- [x] Add billing integration tests
+- [x] Align billing bootstrap and lifecycle ownership with `D-101` and `D-102` by moving first-subscription creation to organization creation, keeping billing reads pure, and reserving `PATCH /billing/subscription` for exception handling
 
 ### 9.2 Entitlements and Usage
 
-- [ ] Implement entitlement evaluation
-- [ ] Implement usage reporting endpoints
-- [ ] Implement server-side feature gating hooks
-- [ ] Implement billing usage UI
-- [ ] Add entitlement and plan-limit tests
+- [x] Implement entitlement evaluation from subscription status plus assigned plan
+- [x] Implement server-side entitlement gating on authenticated organization-scoped write endpoints
+- [x] Preserve read-only historical access and owner/admin billing reads for inactive subscription states
+- [x] Keep public click and conversion ingest outside the Phase 9.2 billing-gating boundary
+- [x] Keep organization-scoped usage informational only and non-billable
+- [x] Implement server-side feature gating hooks
+- [x] Implement billing usage UI
+- [x] Add entitlement and inactive-subscription gating tests
 
 ## Phase 10 - Audit and Security
 
 ### 10.1 Audit Trail
 
-- [ ] Define audit contracts in `API_CONTRACT.md`
-- [ ] Implement audit record writes for sensitive actions
-- [ ] Add audit coverage for tier changes, advertiser event payout changes, custom override changes, and payout-affecting reprocessing
+- [x] Define audit contracts in `API_CONTRACT.md`
+- [x] Implement audit record writes for sensitive actions
+- [x] Add audit coverage for tier changes, advertiser event payout changes, custom override changes, and payout-affecting reprocessing
 - [x] Add audit coverage for manual conversion reprocessing attempts and finalized snapshot replacements
-- [ ] Implement audit log list and detail reads
-- [ ] Implement audit log UI
-- [ ] Add audit coverage tests
+- [x] Implement audit log list and detail reads
+- [x] Implement audit log UI
+- [x] Add audit coverage tests
 
 ### 10.2 Security Hardening
 
-- [ ] Implement session hardening and revocation policies
-- [ ] Implement auth and public-route rate limiting
-- [ ] Implement security logging conventions
-- [ ] Add tenant-isolation regression tests
-- [ ] Add security test coverage for auth, tracking, and billing paths
+- [x] Implement configurable auth and public-route rate limiting
+- [x] Implement failed-login and password-reset throttling
+- [x] Implement centralized security middleware for rate limiting, throttling, and CSRF validation
+- [x] Implement trusted-origin CSRF protection for authenticated browser mutation routes
+- [x] Add tenant-isolation and security regression coverage for auth, tracking, billing, and authenticated mutation paths
 
 ## Phase 11 - Admin and Operations
 
 ### 11.1 Internal Operations
 
-- [ ] Define internal admin and operations requirements
-- [ ] Implement internal lookup and operational support endpoints
-- [ ] Implement admin and operations UI surfaces
-- [ ] Add privileged-access audit coverage
+- [x] Define internal admin and operations requirements
+- [x] Freeze the platform-operator model, internal lookup surface, and privileged-access audit boundary
+- [x] Freeze the PlatformActor boundary, privileged-access audit visibility rules, internal repository boundary, and bounded internal search/pagination rules
+- [x] Freeze the internal endpoint namespace and bounded response-shape rules
+- [x] Implement internal lookup and operational support endpoints
+- [x] Implement admin and operations UI surfaces
+- [x] Add privileged-access audit coverage
 
 ## Phase 12 - Production Readiness
 
@@ -290,7 +309,9 @@
 
 ## Frontend Tooling Follow-Up
 
-- [ ] Resolve the Next.js ESLint plugin warning before substantial frontend development begins
+- [x] Resolve the Next.js ESLint plugin warning before substantial frontend development begins
+- [x] Implement the shared web shell, reusable UI foundation, and pre-Phase-12 frontend professionalization slice
+- [x] Professionalize the public marketing site navigation with desktop dropdown and mega-menu behavior
 
 ## Approval Gate
 

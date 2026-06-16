@@ -1847,7 +1847,7 @@
   - batch approval
   - batch export
   - batch reconciliation
-  - manual payout adjustments when implemented
+  - manual payout adjustments
   - any operation that changes persisted payout history
 
 ### Historical immutability
@@ -1890,3 +1890,1134 @@
 - Reason:
   - Railway health checks route traffic to the platform-assigned port
   - using `PORT` fallback avoids a production-only boot failure
+
+## D-073: Payout Adjustment Record Model and Historical Preservation
+
+- Status: Approved
+- Payout adjustments are append-only correction records
+- Historical preservation strategy:
+  - approved batches remain immutable
+  - exported batches remain immutable
+  - reconciled batches remain immutable
+  - existing payout rows are never overwritten by adjustments
+  - adjustments may be created only for payout rows in `approved`, `exported`, or `reconciled` batches
+  - payout rows in `draft` batches reject adjustments so draft batch deletion never indirectly deletes adjustment history
+- Adjustment ownership:
+  - one payout row may have many adjustment records
+  - every adjustment belongs to exactly one payout row
+- Adjustment interaction with payout batches:
+  - adjustments are independent records
+  - they are not materialized by mutating old payout batches
+  - they do not reopen conversion attribution
+  - they do not alter the Phase 7.1 payout-row uniqueness boundary
+- Reason:
+  - this preserves payout truth without retroactively rewriting financial history
+
+## D-074: Payout Adjustment Identity, Types, and Snapshot Boundary
+
+- Status: Approved
+- Adjustment identity:
+  - adjustments use immutable opaque public IDs
+  - suggested public ID prefix: `adj_*`
+- Internal database identifiers remain private
+- Adjustment type model:
+  - `positive`
+  - `negative`
+- Amount representation:
+  - store a positive adjustment amount
+  - use `adjustment_type` to indicate sign semantics
+  - do not store a signed amount as the primary model
+- Immutable adjustment snapshot fields:
+  - `adjustment_id`
+  - `organization_id`
+  - `batch_id`
+  - `payout_id`
+  - `conversion_id`
+  - `publisher_id`
+  - `original_publisher_payout`
+  - `adjustment_type`
+  - `adjustment_amount`
+  - `reason`
+  - `created_at`
+  - `created_by_membership_id`
+- Reason:
+  - explicit type plus positive amount is simpler and less ambiguous than a signed amount field
+  - immutable adjustment records keep historical correction facts auditable
+
+## D-075: Payout Adjustment RBAC, UI Scope, and Golden-Data Coverage
+
+- Status: Approved
+- Adjustment RBAC:
+  - `owner`: allowed to create and read adjustments
+  - `admin`: allowed to create and read adjustments
+  - `manager`: allowed to read payout and adjustment history only
+  - `analyst`: allowed to read payout and adjustment history only
+  - `viewer`: denied
+- Adjustment deletion:
+  - not allowed in MVP
+  - adjustments are immutable once created
+- Minimum payout UI after adjustments:
+  - payout batch list
+  - payout batch detail
+  - payout detail with adjustment history
+  - no separate adjustment management surface is required for MVP
+- Golden-data fixture coverage should include:
+  - payout lifecycle fixtures
+  - adjustment fixtures
+  - duplicate-payment scenarios
+  - reprocess-blocked scenarios
+- Reason:
+  - the simplest correct MVP is read-only history plus explicit create-only corrections
+  - immutable adjustments reduce audit complexity and preserve traceability
+
+## D-076: Payout Adjustment Operational Read Model
+
+- Status: Approved
+- Payout adjustments are exposed through dedicated payout-adjustment endpoints:
+  - `POST /payout-adjustments`
+  - `GET /payout-adjustments`
+  - `GET /payout-adjustments/{adjustment_id}`
+- Payout detail remains the primary place to inspect a payout row together with its adjustment history
+- Effective publisher payout is a derived read-model value:
+  - original publisher payout
+  - plus positive adjustments
+  - minus negative adjustments
+- Batch reads must expose both:
+  - `original_publisher_total`
+  - `effective_publisher_total`
+- Historical payout rows remain unchanged when adjustments are created
+- Batch records remain unchanged when adjustments are created
+- Failed payout-adjustment create attempts require audit logging for:
+  - business-rule failures
+  - validation failures
+  - authorization denials
+- Reason:
+  - this keeps the correction flow append-only and keeps the original payout snapshot intact while still surfacing an operationally useful effective payout value
+
+## D-077: Reporting Philosophy, Time Dimensions, and Visibility
+
+- Status: Approved
+- Reporting philosophy:
+  - reporting is read-only
+  - reports derive from immutable business facts
+  - reports must never become a source of truth
+  - tracking, conversions, payouts, and adjustments remain authoritative
+  - reports are projections, not ownership entities
+- Time dimensions:
+  - traffic reports are driven by `clicked_at`
+  - conversion received metrics are driven by `received_at`
+  - conversion finalized metrics and conversion financial snapshot metrics are driven by `finalized_at`
+  - conversion rejected metrics are driven by `received_at`
+  - `occurred_at` remains source-supplied reference data and is not the default MVP aggregation time axis
+  - payout batch operational metrics are driven by:
+    - `approved_at` for approved-batch reporting
+    - `exported_at` for exported-batch reporting
+    - `reconciled_at` for reconciled-batch reporting
+- Reporting visibility:
+  - `owner`: allowed
+  - `admin`: allowed
+  - `manager`: allowed
+  - `analyst`: allowed
+  - `viewer`: denied
+  - tenant isolation remains organization-scoped
+- Reason:
+  - reporting only stays correct if each domain uses one explicit timestamp boundary and never infers tenant or authority from the client
+
+## D-078: Reporting Domains, Adjustment Treatment, and Derived Metrics
+
+- Status: Approved
+- Minimum MVP reporting domains:
+  - traffic:
+    - `click_count`
+    - `unique_click_count`
+  - conversions:
+    - `received_conversion_count`
+    - `finalized_conversion_count`
+    - `rejected_conversion_count`
+  - financial:
+    - `advertiser_payout_total`
+    - `original_publisher_payout_total`
+    - `positive_adjustment_total`
+    - `negative_adjustment_total`
+    - `effective_publisher_payout_total`
+  - batch:
+    - `approved_batch_count`
+    - `exported_batch_count`
+    - `reconciled_batch_count`
+- Unique-click rule:
+  - unique clicks are counted as distinct non-null `request_ip_hash` values inside the active report bucket and grouping dimension
+- Adjustment reporting:
+  - reports must expose original payout totals and adjustment totals separately
+  - reports must derive effective publisher payout as:
+    - original publisher payout total
+    - plus positive adjustment total
+    - minus negative adjustment total
+  - reports must not hide adjustments inside a single ambiguous publisher-payout number
+- Minimum aggregation dimensions:
+  - time bucket:
+    - `day`
+    - `month`
+  - business dimensions:
+    - `publisher`
+    - `advertiser`
+    - `offer`
+    - `event_type`
+  - payout operational dimension:
+    - `batch`
+  - MVP should use fixed report projections, not arbitrary multidimensional pivoting
+- Minimum derived metrics:
+  - `event_conversion_rate = finalized_conversion_count / click_count`
+  - `earnings_per_click = original_publisher_payout_total / click_count`
+  - `effective_earnings_per_click = effective_publisher_payout_total / click_count`
+  - zero-denominator cases resolve to `0`
+- Reason:
+  - explicit original, adjustment, and effective totals preserve financial clarity without mutating the underlying payout facts
+
+## D-079: Reporting Stability, Export Scope, and Performance Strategy
+
+- Status: Approved
+- Historical stability rules:
+  - tier changes do not retroactively alter historical reporting because conversions and payouts use frozen snapshots
+  - advertiser event payout changes do not retroactively alter historical reporting because conversions and payouts use frozen snapshots
+  - payout adjustments create new immutable correction facts and may change effective payout reports, but original payout totals remain stable and separately visible
+  - manual conversion reprocessing can affect reporting only while a conversion is still reprocessable
+  - once a conversion belongs to any persisted payout row, reprocessing remains blocked and later corrections must use payout adjustments
+- Export scope:
+  - CSV only in MVP
+  - Excel is excluded
+  - PDF is excluded
+- Performance strategy:
+  - Phase 8.1 uses live PostgreSQL queries against authoritative tables and immutable snapshots
+  - no Redis dependency
+  - no OLAP engine
+  - no materialized summaries or background aggregation in the minimum MVP implementation
+- Audit interaction:
+  - reports do not own audit history
+  - audit remains a separate read model
+  - reporting consumes immutable business facts only
+- Golden-data boundary:
+  - deterministic fixtures must cover traffic, conversions, payouts, adjustments, and reprocess-blocked scenarios so reporting projections are reproducible
+- Reason:
+  - live queries over PostgreSQL keep MVP implementation simple while preserving correctness and keeping future optimization options open
+
+## D-080: Event Conversion Rate Semantics
+
+- Status: Approved
+- `event_conversion_rate` is defined as:
+  - `finalized_conversion_count / click_count`
+- The numerator is the finalized conversion count in the active reporting bucket and grouping dimension
+- The denominator is the click count in the corresponding traffic bucket and grouping dimension
+- Zero-denominator cases resolve to `0`
+- `event_conversion_rate` may legitimately exceed `100%`
+- Meridian MVP must not artificially cap this metric
+- Future click-to-conversion ratio variants remain out of scope
+- Reason:
+  - one click may legitimately produce many finalized conversions in the approved attribution model
+  - capping the metric would hide real event density rather than clarify it
+
+## D-081: Reporting Export Delivery and Phase 8.2 UI Scope
+
+- Status: Approved
+- Report export delivery in MVP:
+  - report export jobs do not exist
+  - report export status entities do not exist
+  - asynchronous report exports do not exist
+  - queued report exports do not exist
+  - CSV export is returned directly from the active reporting endpoint response only
+- Phase 8.2 minimum remaining UI scope:
+  - date-range filters
+  - bucket-selection controls
+  - dimension-selection controls
+  - column sorting
+  - pagination with page size and page navigation
+  - direct CSV download buttons only
+  - no export-request screens
+  - no export-status screens
+- Reason:
+  - the approved reporting model is synchronous, read-only, and intentionally avoids introducing an export-job domain or background worker complexity
+  - the remaining Phase 8.2 work is UI refinement over the existing reporting endpoints rather than a new reporting-export subsystem
+
+## D-082: Reporting Query Model and Direct CSV Semantics
+
+- Status: Approved
+- Phase 8.2 extends only the existing reporting endpoints:
+  - `GET /reports/traffic`
+  - `GET /reports/conversions`
+  - `GET /reports/financial`
+  - `GET /reports/payout-batches`
+- JSON report queries support:
+  - `start_date`
+  - `end_date`
+  - `bucket`
+  - `dimension`
+  - endpoint-specific `sort_by`
+  - `sort_direction`
+  - `page`
+  - `page_size`
+- JSON report responses include:
+  - `report.filters`
+  - `report.sorting`
+  - `report.pagination`
+  - `report.rows`
+- CSV delivery rules:
+  - CSV remains direct-download only
+  - CSV respects the active filter set
+  - CSV respects the active sort field and sort direction
+  - CSV ignores `page` and `page_size`
+  - CSV returns the full filtered result set from the same endpoint
+- UI behavior:
+  - sorting remains table-only behavior
+  - pagination remains previous/next plus page-size selection only
+  - no export-request UI or export-status UI exists
+- Reason:
+  - paginated JSON is the minimum correct behavior for the report tables
+  - unpaginated CSV preserves the approved direct-export model without introducing export jobs or asynchronous delivery
+
+## D-083: MVP Subscription and Plan Catalog Model
+
+- Status: Approved
+- Subscription entity model:
+  - every organization owns exactly one current subscription in steady state
+  - a subscription belongs to exactly one organization
+  - a subscription references exactly one plan
+  - subscriptions use immutable internal and public identifiers
+  - internal database IDs remain private
+- Minimum current-subscription fields:
+  - `id`
+  - `organization_id`
+  - `plan_id`
+  - `status`
+  - `trial_starts_at`
+  - `trial_ends_at`
+  - `current_period_starts_at`
+  - `current_period_ends_at`
+  - `cancelled_at`
+  - `suspended_at`
+  - `expired_at`
+  - `created_at`
+  - `updated_at`
+- Plan catalog model:
+  - plans are platform-owned catalog records
+  - plans are shared across organizations
+  - plans are not tenant-owned
+  - plans use immutable IDs and stable machine codes; names are display-only
+  - plan catalog status is limited to:
+    - `active`
+    - `archived`
+  - archived plans may remain referenced historically but may not be newly assigned
+- Commercial simplicity boundary:
+  - one flat organization-level subscription only
+  - no multi-subscription support
+  - no multi-organization billing hierarchy
+  - no metered billing
+  - no coupon system
+  - no proration logic
+  - no invoice engine
+- Historical commercial-terms rule:
+  - once a plan has been referenced by any subscription, its commercial meaning is treated as historically fixed
+  - future pricing or entitlement changes must use a new plan record rather than mutating the old plan in place
+- Reason:
+  - one organization to one current subscription is the minimum correct tenant-billing model for the approved Agency SaaS boundary
+  - platform-owned immutable plans preserve historical meaning without introducing invoicing or billing-ledger complexity
+
+## D-084: Subscription Lifecycle, Trial, Grace, and Expiry Semantics
+
+- Status: Approved
+- Subscription lifecycle states:
+  - `trialing`
+  - `active`
+  - `suspended`
+  - `cancelled`
+  - `expired`
+- State semantics:
+  - `trialing`
+    - organization is inside an approved trial window
+    - trial entitlements end at `trial_ends_at`
+  - `active`
+    - organization has normal active entitlements for the assigned plan
+  - `suspended`
+    - platform-admin administrative hold
+    - entitlements are treated as blocked regardless of period dates
+  - `cancelled`
+    - subscription is non-renewing
+    - access may continue only until `current_period_ends_at`
+  - `expired`
+    - the subscription no longer grants active entitlements
+- Allowed minimum lifecycle transitions:
+  - `trialing -> active`
+  - `trialing -> suspended`
+  - `trialing -> expired`
+  - `active -> suspended`
+  - `active -> cancelled`
+  - `active -> expired`
+  - `cancelled -> active`
+  - `cancelled -> suspended`
+  - `cancelled -> expired`
+  - `suspended -> active`
+  - `suspended -> cancelled`
+  - `suspended -> expired`
+- Trial behavior:
+  - trial is a subscription state, not a separate entity
+  - at most one trial window is approved per organization in MVP
+  - stacked, repeated, or concurrent trials are excluded
+  - manual trial extension is `Platform Admin` only and must be audited
+- Grace-period behavior:
+  - no automatic grace-period entity or workflow exists in MVP
+  - no failed-payment grace model exists because payment-processor workflows are excluded from MVP
+  - any effective extension of access must happen through explicit platform-admin date changes and must be audited
+- Expiry semantics:
+  - expiry never deletes tenant data
+  - expiry never changes tenant ownership boundaries
+  - expiry never recalculates historical tracking, conversion, payout, or adjustment facts
+  - once entitlement hooks exist, expiry removes active entitlements rather than mutating historical data visibility rules
+- Reason:
+  - these states are enough to express trial, normal access, administrative holds, non-renewing subscriptions, and ended access without adding payment-processor workflow complexity
+
+## D-085: Entitlements, Usage Boundary, Billing RBAC, Audit, and Future Stripe Boundary
+
+- Status: Approved
+- Tenant ownership and membership interaction:
+  - billing ownership is organization-scoped
+  - memberships never own subscriptions or plans
+  - active organization selection remains the tenant boundary for billing reads
+  - billing must never trust organization identifiers from the frontend
+- Feature entitlement philosophy:
+  - entitlements are derived from:
+    - subscription status
+    - assigned plan
+  - entitlements are not independent customer-managed billing records in MVP
+  - entitlements are read-only projections, not their own billing source of truth
+  - no add-ons, overrides, or bundle composition are approved in MVP
+- Usage tracking boundary:
+  - usage exists only to support future organization-scoped entitlement checks
+  - usage is not a pricing engine
+  - usage is not metered billing
+  - traffic, conversion, payout, and adjustment event volumes are not approved as billable usage meters in MVP
+- Billing RBAC:
+  - `owner`
+    - may view the organization subscription, current plan, subscription status, trial dates, period dates, and later effective entitlement or usage summaries
+    - may not mutate subscription state, plan assignment, trials, or plan catalog in MVP
+  - `admin`
+    - may view the same billing read surfaces as owner
+    - may not mutate subscription state, plan assignment, trials, or plan catalog in MVP
+  - `manager`
+    - denied billing reads
+    - denied billing mutations
+  - `analyst`
+    - denied billing reads
+    - denied billing mutations
+  - `viewer`
+    - denied billing reads
+    - denied billing mutations
+  - `Platform Admin`
+    - owns all plan-catalog mutations
+    - owns all manual and exception subscription-state mutations
+    - owns all trial grants or extensions
+    - owns all manual suspension, cancellation, reactivation, or expiry actions
+- Existing-data visibility rule:
+  - billing state must not delete or hide existing tenant records as a data-management mechanism
+  - when billing enforcement is later applied, it may restrict feature access and write behavior, but it must not rewrite tenant scoping or historical facts
+- Historical audit expectations:
+  - all subscription-state changes require audit logging
+  - all plan assignments or plan changes require audit logging
+  - all trial date changes require audit logging
+  - all suspension, cancellation, reactivation, and expiry actions require audit logging
+  - all plan-catalog changes require audit logging
+  - billing reads do not create billing-history records in MVP
+  - subscription history remains current-state plus audit-log preservation in MVP; no separate billing-ledger or invoice-history engine is introduced
+- Future Stripe integration boundary:
+  - Stripe is out of scope for MVP implementation
+  - future Stripe identifiers are external references only and must never replace Meridian subscription, organization, or plan IDs as authoritative identifiers
+  - future payment-processor webhooks must synchronize into Meridian-owned subscription state rather than bypassing it
+  - invoice, payment-intent, proration, coupon, and metered-billing workflows remain excluded from MVP
+- Reason:
+  - this keeps billing aligned with the existing tenant, RBAC, and immutable-record architecture while deferring processor complexity and advanced commerce features
+
+## D-086: MVP Platform Admin Billing Mutation Boundary
+
+- Status: Approved
+- MVP `Platform Admin` billing mutation authority is implemented as an internal configuration-backed allowlist
+- Current runtime source:
+  - `PLATFORM_ADMIN_EMAILS`
+- Mutation boundary rules:
+  - the actor must still be an authenticated Meridian user
+  - the actor must still resolve through an active membership in the selected organization
+  - billing mutation never trusts organization identifiers from the frontend
+  - owner and admin remain read-only billing roles
+  - no tenant-facing self-service subscription mutation flow exists in MVP
+- Scope:
+  - this boundary applies only to Phase 9.1 internal billing mutation workflows
+  - it does not create a new tenant-owned domain entity or a public platform-admin management surface
+- Reason:
+  - the billing architecture already required `Platform Admin`-only mutations
+  - Phase 11 internal admin and operations surfaces do not exist yet
+  - a configuration-backed internal allowlist is the smallest safe implementation that preserves the approved RBAC and tenant boundaries without inventing a premature platform-admin subsystem
+
+## D-087: Entitlement Projection and Subscription-State Evaluation
+
+- Status: Approved
+- Entitlement ownership model:
+  - entitlements are organization-scoped derived read models
+  - entitlements are not independent customer-managed records
+  - plans and subscriptions remain authoritative; entitlements are projections only
+- Relationship between plan, subscription status, and entitlement projection:
+  - the assigned plan defines the organization's plan envelope and future feature surface
+  - the subscription status and time windows decide whether plan-derived access is currently active
+  - the entitlement projection is evaluated from:
+    - current organization subscription
+    - assigned plan
+    - current time
+- MVP status evaluation rules:
+  - `trialing`
+    - entitlement access is active only while `trial_ends_at` is present and has not passed
+    - after the trial window ends, the projection becomes inactive with blocking reason `trial_ended`
+  - `active`
+    - entitlement access is active
+  - `suspended`
+    - entitlement access is inactive immediately regardless of any period dates
+  - `cancelled`
+    - entitlement access remains active only while `current_period_ends_at` is present and has not passed
+    - once the current period ends, the projection becomes inactive with blocking reason `cancelled`
+  - `expired`
+    - entitlement access is inactive immediately
+- Plan-feature philosophy for MVP:
+  - plan-derived `features` remain a read-only projection
+  - no customer-managed overrides, add-ons, bundles, or per-feature entitlement records are introduced
+  - Phase 9.2 may gate on coarse subscription access before any future plan-differentiated feature matrix exists
+- Reason:
+  - this keeps entitlement evaluation deterministic and derived from the already approved billing source-of-truth records without adding a new ownership layer
+
+## D-088: Feature Gating, Read-Only Access, and Inactive Subscription Behavior
+
+- Status: Approved
+- Server-side gating strategy:
+  - the API is authoritative for entitlement enforcement
+  - the UI may reflect entitlement state, hide or disable controls, and show read-only messaging
+  - the UI is never the enforcement boundary
+- Phase 9.2 gating boundary:
+  - apply entitlement checks to authenticated organization-scoped write endpoints
+  - do not apply entitlement checks as a data-deletion or tenant-visibility mechanism
+  - public click and conversion ingest surfaces remain on their existing tracking and attribution rules in MVP and are not newly gated by Phase 9.2 billing enforcement
+- Allowed access by subscription state:
+  - `trialing` inside the trial window:
+    - normal read access
+    - normal write access
+  - `active`:
+    - normal read access
+    - normal write access
+  - `suspended`:
+    - historical reads remain available under existing RBAC
+    - billing reads remain available to `owner` and `admin`
+    - authenticated organization writes are denied
+  - `cancelled` before `current_period_ends_at`:
+    - normal read access
+    - normal write access
+  - `cancelled` after `current_period_ends_at`:
+    - historical reads remain available under existing RBAC
+    - billing reads remain available to `owner` and `admin`
+    - authenticated organization writes are denied
+  - `expired`:
+    - historical reads remain available under existing RBAC
+    - billing reads remain available to `owner` and `admin`
+    - authenticated organization writes are denied
+  - `trialing` after `trial_ends_at`:
+    - historical reads remain available under existing RBAC
+    - billing reads remain available to `owner` and `admin`
+    - authenticated organization writes are denied
+- Read-versus-write rule:
+  - billing inactivity moves the tenant into read-only application access
+  - it does not hide, rewrite, or delete historical tracking, conversion, payout, adjustment, reporting, or audit facts
+- Billing-page rule:
+  - owner/admin billing reads remain available in all subscription states so the tenant can inspect billing state and resolve access issues
+- Failure semantics:
+  - entitlement-denied operations return HTTP `403`
+  - minimum error codes:
+    - `billing_trial_ended`
+    - `billing_subscription_suspended`
+    - `billing_subscription_cancelled`
+    - `billing_subscription_expired`
+    - `billing_feature_not_entitled`
+  - the error details should include the current `subscription_status` and the evaluated blocking reason where relevant
+- Audit expectation for Phase 9.2:
+  - existing billing state mutations remain audited
+  - entitlement reads do not create audit records
+  - entitlement-denied writes do not require new durable audit-log rows in Phase 9.2; any broader denial-audit model is deferred to later audit and security phases
+- Reason:
+  - read-only access after inactive subscription preserves historical truth and operator visibility while still creating a concrete server-side commercial boundary for new mutations
+
+## D-089: Usage Boundary and Future Metered-Billing Separation
+
+- Status: Approved
+- Usage philosophy:
+  - usage is organization-scoped
+  - usage is an informational read model only in MVP
+  - usage is not a pricing engine
+  - usage is not an invoice engine
+  - usage is not a billing ledger
+- Usage ownership model:
+  - usage is not a tenant-managed entity
+  - usage is derived by Meridian for display and future entitlement checks only
+- MVP usage scope:
+  - usage does not determine pricing
+  - usage does not create metered overage behavior
+  - usage does not use clicks, conversions, payouts, or adjustments as billable quantities
+- Future metered-billing boundary:
+  - any future metered billing requires a separate approved architecture slice
+  - it must not reinterpret the MVP usage placeholder as a pricing ledger
+  - it must not backfill billable meaning onto historical clicks, conversions, payouts, or adjustments without a separate explicit approval
+- Reason:
+  - this preserves the approved simple subscription model while keeping future usage or metering work clearly separated from the MVP billing projection
+
+## D-090: Platform-Admin Billing Recovery Surface Exclusion from Organization Write Gating
+
+- Status: Approved
+- Phase 9.2 organization write gating applies only to authenticated organization-scoped business write endpoints
+- `PATCH /billing/subscription` remains outside that gating boundary
+- Reason:
+  - the billing mutation surface is the internal `Platform Admin` control path that must remain able to reactivate or repair suspended, cancelled, trial-ended, or expired organizations
+  - gating that route with the same organization-write entitlement checks would remove the approved recovery path for inactive subscriptions
+  - this exclusion does not weaken tenant safety because the route already remains `Platform Admin` only and still resolves organization scope through authenticated membership context
+
+## D-091: Audit Read Model and Sensitive Action Coverage
+
+- Status: Approved
+- Audit logs remain append-only immutable records
+- Audit endpoints are read-only:
+  - `GET /audit-logs`
+  - `GET /audit-logs/{audit_log_id}`
+- No audit update, delete, restore, or replay endpoint exists in MVP
+- Audit read RBAC remains:
+  - `owner`: allowed
+  - `admin`: allowed
+  - `manager`: denied
+  - `analyst`: denied
+  - `viewer`: denied
+- Tenant isolation remains organization-scoped on both list and detail reads
+- Audit list supports:
+  - pagination
+  - `page_size`
+  - allowlisted sorting
+  - `action` filtering
+  - `entity_type` filtering
+  - actor filtering by `actor_user_id` and `actor_membership_id`
+  - date-range filtering on `created_at`
+- Audit response projection exposes:
+  - `audit_log_id`
+  - `action`
+  - `entity_type`
+  - `entity_id`
+  - `actor_user_id`
+  - `actor_membership_id`
+  - `organization_id`
+  - `before_state`
+  - `after_state`
+  - `metadata`
+  - `created_at`
+- `before_state`, `after_state`, and `metadata` are read projections derived from the immutable stored audit `details`; they do not create a second mutable audit store
+- Phase 10.1 sensitive-action coverage includes:
+  - membership provisioning, role changes, manager assignment changes, and deactivation
+  - advertiser create, update, archive, and restore
+  - publisher create, update, archive, and restore
+  - publisher tier-setting and publisher postback-affecting changes
+  - offer create, update, activation, pause, resume, archive, and restore
+  - advertiser event payout changes on offer event definitions
+  - offer assignment create, update, pause, resume, archive, and restore
+  - custom payout override changes
+  - payout lifecycle actions
+  - payout adjustment creation and failed attempts
+  - payout-affecting manual conversion reprocessing and payout-lock denials
+- Reason:
+  - Phase 10.1 needs a usable investigation surface over the already approved immutable audit trail
+  - exposing a stable read projection over existing audit facts is simpler and safer than introducing a second audit storage model
+  - sensitive payout-affecting configuration must be visible in the tenant audit trail to keep financial history explainable
+
+## D-092: Phase 10.2 Security Middleware Boundary
+
+- Status: Approved
+- Phase 10.2 security hardening is centralized in transport middleware only
+- Middleware responsibilities are limited to:
+  - configurable fixed-window rate limiting
+  - repeated failed-login throttling
+  - password-reset request throttling
+  - CSRF validation for authenticated browser mutation routes
+- Middleware must not contain business authorization, tenant-resolution, billing, tracking, conversion, payout, reporting, or audit domain logic
+
+### Configurable rate-limit boundary
+
+- Public ingest rate limiting applies to:
+  - `GET /t/{tracking_token}`
+  - `POST /conversions/ingest`
+  - `GET /gpixel`
+  - `GET /goal`
+- Auth-route rate limiting applies to:
+  - `POST /auth/signup`
+  - `POST /auth/login`
+  - `POST /auth/password-reset/request`
+  - `POST /auth/password-reset/reset`
+- Rate-limit denials return HTTP `429` with the standard error envelope and explicit rate-limit error codes
+
+### Login and password-reset throttling
+
+- Failed-login throttling is keyed by:
+  - client IP
+  - normalized email when present
+- Login throttling counts only repeated failed login outcomes and must not disclose whether an email exists
+- Password-reset request throttling is keyed by:
+  - client IP
+  - normalized email when present
+- Password-reset request behavior remains non-disclosing whether the target email exists
+
+### CSRF validation model
+
+- MVP CSRF protection uses trusted browser-origin validation
+- Authenticated browser mutation requests must present an allowed `Origin` header
+- If `Origin` is absent, an allowed `Referer` origin is accepted as the fallback
+- Safe methods remain exempt:
+  - `GET`
+  - `HEAD`
+  - `OPTIONS`
+- Additional exemptions:
+  - health and readiness routes
+  - public click ingest
+  - public conversion ingest
+  - public auth challenge routes that are intentionally unauthenticated
+- CSRF denials return HTTP `403` with explicit CSRF error codes
+
+### Regression boundary
+
+- Phase 10.2 must not change:
+  - tenant isolation rules
+  - billing gating rules
+  - audit immutability
+  - reporting semantics
+  - tracking and conversion business attribution rules
+
+- Reason:
+  - Meridian needs the approved security controls without turning Phase 10.2 into a business-logic refactor
+  - trusted-origin CSRF validation is the simplest correct browser-facing MVP control for the existing split frontend/API deployment model
+  - central middleware keeps the hardening consistent across routes while preserving the approved business architecture
+
+## D-093: Phase 11.1 Platform Operator Model and RBAC Boundary
+
+- Status: Approved, Implemented in Phase 11.1
+- Phase 11.1 internal operations are Meridian-owned internal support surfaces
+- Internal operations are cross-tenant by design
+- Internal operations are not tenant-owned
+- Internal operations do not inherit tenant-role authority
+
+### Platform operator identity
+
+- `Platform Admin` is the only approved internal-operations role in MVP
+- Organization roles:
+  - `owner`
+  - `admin`
+  - `manager`
+  - `analyst`
+  - `viewer`
+  have zero access to internal operations surfaces
+- Organization owners and admins are not platform operators
+- Existing tenant RBAC does not widen into cross-tenant support access
+
+### Phase 11.1 safety boundary
+
+- Internal operations are read-only
+- No mutation endpoints are approved in the internal operations module
+- No impersonation is approved
+- No login-as-user flow is approved
+- No session takeover is approved
+- No bypass tokens are approved
+- No hidden authorization shortcuts are approved
+- No cross-tenant write powers are approved
+- No bulk mutation tools are approved
+
+### Relationship to existing platform-admin billing control
+
+- The existing `PATCH /billing/subscription` recovery surface from `D-090` remains separate from Phase 11.1 internal operations
+- Phase 11.1 does not broaden that mutation authority into a general cross-tenant operations write surface
+
+- Reason:
+  - Meridian needs a clean separation between tenant administration and Meridian-owned support operations
+  - cross-tenant investigation can exist safely only as a narrow, explicit, audited, read-only internal capability
+
+## D-094: Phase 11.1 Internal Lookup and Search Surface
+
+- Status: Approved, Implemented in Phase 11.1
+- Phase 11.1 freezes the minimum read-only internal lookup model for support, diagnostics, and investigation
+
+### Supported internal lookup domains
+
+- organizations
+- users
+- memberships
+- publishers
+- advertisers
+- offers
+- offer assignments
+- clicks
+- conversions
+- payouts
+- payout batches
+- payout adjustments
+- subscriptions
+
+### Lookup authority
+
+- Internal lookup binds by immutable public ID
+- Public ID lookup is the authoritative exact-match path
+- Names, emails, and other human-readable fields may be used for discovery only
+- Names, emails, and other discovery values must never become identity authority or write authority
+
+### Global search capability
+
+- MVP includes one read-only global search capability for internal support users
+- Global search is a discovery surface only
+- Global search returns references to immutable public IDs and entity types
+- Global search does not grant any special access beyond the internal read-only detail surfaces
+
+### Support-oriented list and detail model
+
+- MVP support list/detail scope is intentionally narrow:
+  - collection/list views for organizations and users
+  - exact public-ID detail views for all supported internal lookup domains
+  - global search for cross-entity discovery
+- This is the minimum correct support model for MVP
+- Internal operations must not become a secondary admin product or analytics product
+
+- Reason:
+  - support work needs deterministic lookup by immutable identifiers first
+  - one bounded search surface plus exact detail views is enough for investigation without overbuilding a full back-office platform
+
+## D-095: Phase 11.1 Internal Operations Audit and Endpoint Responsibility Boundary
+
+- Status: Approved, Implemented in Phase 11.1
+- Every internal lookup must create an append-only audit record
+
+### Required privileged-access audit contents
+
+- platform actor identity
+- target entity type
+- target entity id
+- timestamp
+- request metadata
+
+### Collection and search audit convention
+
+- Exact detail lookups must record the exact target public ID
+- Collection and search lookups must still create audit records
+- For collection and search views, `target_entity_id` uses the literal scope marker `*`
+- The underlying search or filter inputs must be preserved in audit metadata
+
+### Endpoint responsibility freeze
+
+- Approved Phase 11.1 internal endpoint responsibilities:
+  - `GET /internal/search`
+    - global cross-entity discovery
+  - `GET /internal/organizations`
+    - support-oriented organization list
+  - `GET /internal/organizations/{org_id}`
+    - exact organization detail by public ID
+  - `GET /internal/users`
+    - support-oriented user list
+  - `GET /internal/users/{user_id}`
+    - exact user detail by public ID
+  - `GET /internal/memberships/{membership_id}`
+    - exact membership detail by public ID
+  - `GET /internal/publishers/{publisher_id}`
+    - exact publisher detail by public ID
+  - `GET /internal/advertisers/{advertiser_id}`
+    - exact advertiser detail by public ID
+  - `GET /internal/offers/{offer_id}`
+    - exact offer detail by public ID
+  - `GET /internal/offer-assignments/{assignment_id}`
+    - exact offer-assignment detail by public ID
+  - `GET /internal/clicks/{click_id}`
+    - exact click detail by public ID
+  - `GET /internal/conversions/{conversion_id}`
+    - exact conversion detail by public ID
+  - `GET /internal/payouts/{payout_id}`
+    - exact payout detail by public ID
+  - `GET /internal/payout-batches/{batch_id}`
+    - exact payout-batch detail by public ID
+  - `GET /internal/payout-adjustments/{adjustment_id}`
+    - exact payout-adjustment detail by public ID
+  - `GET /internal/subscriptions/{subscription_id}`
+    - exact subscription detail by public ID
+- No mutation endpoints are approved
+- No impersonation or session-management endpoints are approved
+- No bulk-action endpoints are approved
+
+- Reason:
+  - support needs explicit, auditable endpoint responsibilities before implementation starts
+  - the approved surface stays intentionally narrow, read-only, and investigation-oriented
+
+## D-096: Phase 11.1 Platform Actor Authentication Boundary
+
+- Status: Approved, Implemented in Phase 11.1
+- Internal operations are performed by `PlatformActor`
+- `PlatformActor` is a separate actor type from `OrganizationActor`
+- `PlatformActor` is not organization-scoped
+- `PlatformActor` does not require `active_organization_id`
+- `PlatformActor` does not inherit membership permissions
+- `OrganizationActor` remains tenant-scoped
+- `PlatformActor` and `OrganizationActor` must never be merged
+- Internal operations must not create fake tenant context
+- Internal operations must not widen tenant services
+- Internal operations must not introduce hidden bypasses
+- The existing `PATCH /billing/subscription` recovery surface remains separate and does not become a general cross-tenant actor model
+
+- Reason:
+  - cross-tenant support access cannot safely reuse tenant-scoped actor assumptions
+  - a separate platform actor boundary prevents synthetic organization context, hidden bypass paths, and accidental widening of tenant services
+
+## D-097: Phase 11.1 Privileged-Access Audit Storage and Visibility Boundary
+
+- Status: Approved, Implemented in Phase 11.1
+- Privileged-access audits are platform-owned
+- Privileged-access audits are never tenant-visible
+- Owner/admin audit screens must not expose privileged-access records
+- Privileged-access audits may use separate storage or explicit visibility boundaries, but they must remain platform-only
+- Privileged-access audits remain append-only
+- MVP implementation uses separate `internal_audit_logs` storage to preserve the platform-only visibility boundary
+
+### Required outcomes
+
+- Every internal lookup must audit:
+  - `success`
+  - `not_found`
+  - `empty_result`
+  - `denied_access`
+
+### Required metadata
+
+- Every privileged-access audit record must include:
+  - platform actor
+  - target entity type
+  - target entity id
+  - timestamp
+  - request metadata
+  - `result_count` where applicable
+  - `outcome`
+
+### Collection and search convention
+
+- Collection and search operations use `target_entity_id = "*"`
+- Query inputs must be preserved in audit metadata
+
+- Reason:
+  - support lookup auditing is only safe if it remains invisible to tenant users and records both successful and unsuccessful privileged access attempts
+
+## D-098: Phase 11.1 Internal Repository and Projection Boundary
+
+- Status: Approved, Implemented in Phase 11.1
+- Internal operations must use dedicated internal repositories and projections
+- `ignoreTenant` flags are forbidden
+- `bypassTenant` flags are forbidden
+- Synthetic `OrganizationActor` instances are forbidden
+- Tenant repositories remain organization-scoped
+- Tenant services remain organization-scoped
+- Internal repositories are read-only
+- Internal repositories must expose only approved projections
+- Secret-bearing fields are forbidden from internal projections
+- Examples of forbidden fields:
+  - `password_hash`
+  - auth challenge tokens
+  - password reset tokens
+  - verification tokens
+  - session secrets
+- Exact public IDs remain the authoritative lookup mechanism
+
+- Reason:
+  - the safest support-read model is a separate read-only query boundary rather than tenant repository bypasses or shared secret-bearing projections
+
+## D-099: Phase 11.1 Internal Search and Pagination Boundary
+
+- Status: Approved, Implemented in Phase 11.1
+- Cross-tenant search is an approved exception to normal organization-scoped search rules
+- Internal search is discovery only
+- Internal search results must contain minimal projections:
+  - `entity_type`
+  - `public_id`
+  - display label
+  - optional summary metadata
+- Names and emails help discovery but are never authority identifiers
+- Exact public-ID lookup remains authoritative
+- Approved collection surfaces remain:
+  - organizations
+  - users
+- All other domains remain detail lookup only
+- Sorting must remain bounded
+- Filtering must remain bounded
+- Page size must be bounded
+- Large export workflows are forbidden
+- Analytics behavior is forbidden
+- Bulk actions are forbidden
+- No hidden admin product is being created
+
+- Reason:
+  - support search needs enough breadth for discovery, but bounded projections and pagination keep the internal surface investigative instead of analytic or operational
+
+## D-100: Phase 11.1 Internal Endpoint Namespace and Response-Shape Boundary
+
+- Status: Approved, Implemented in Phase 11.1
+- Phase 11.1 internal operations must remain inside the explicit `/internal/*` endpoint namespace
+- Approved internal operations are limited to the endpoint responsibilities already frozen in `D-095`
+- Generic entity dispatch endpoints are forbidden
+- Wildcard entity endpoints are forbidden
+- GraphQL surfaces are forbidden
+- Query-DSL surfaces are forbidden
+- Export endpoints are forbidden
+- Bulk-action endpoints are forbidden
+- Internal operations must not become a generic admin framework
+
+### Response boundary
+
+- Internal responses must use bounded, endpoint-specific read models
+- Exact-detail endpoints return one approved detail projection for one immutable public ID
+- Collection endpoints return bounded summary rows only
+- Global search returns minimal discovery references only
+- Response shapes must not expose raw database rows
+- Response shapes must not expose secret-bearing fields
+- Arbitrary include/expand behavior is forbidden
+- Arbitrary relation traversal is forbidden
+
+### Minimum search response shape
+
+- Internal search results are limited to:
+  - `entity_type`
+  - `public_id`
+  - `display_label`
+  - optional summary metadata
+
+- Reason:
+  - internal support endpoints need one stable namespace and bounded response contracts so implementation cannot drift into wildcard admin tooling, raw-record exposure, or ad hoc cross-tenant surfaces
+
+## D-101: Initial Subscription Bootstrap Boundary
+
+- Status: Approved
+- Meridian MVP uses exactly one approved initial-subscription bootstrap model per organization
+- That bootstrap is system-owned and occurs during organization creation
+- The bootstrap actor is not:
+  - a tenant `owner`
+  - a tenant `admin`
+  - a normal `Platform Admin` mutation flow
+- The bootstrap is a distinct system operation that must:
+  - create exactly one current subscription row for the new organization
+  - assign the platform-designated bootstrap plan
+  - initialize the organization's one approved trial window
+  - write audit history for subscription creation and initial trial state
+
+### Bootstrap plan selection
+
+- Initial subscription bootstrap must resolve a deterministic platform-designated bootstrap plan
+- Bootstrap plan selection must not depend on database row ordering such as "first active plan"
+- Bootstrap plan selection must not trust tenant input
+- The bootstrap selector may be configuration-backed, but it must bind by immutable plan identity rather than mutable display text
+
+### Read and mutation boundary
+
+- `GET /billing/subscription`
+- `GET /billing/entitlements`
+- `GET /billing/usage`
+  must remain pure reads
+- Billing read endpoints must never create subscription state
+- First-subscription creation is not part of the normal `PATCH /billing/subscription` mutation path
+- Later subscription-state, trial, and plan changes remain `Platform Admin` only under the existing billing mutation boundary
+
+### Failure semantics
+
+- If the bootstrap subscription cannot be created during organization creation, organization bootstrap must fail rather than silently creating billing state later on a read path
+- Missing-subscription state after organization creation is a system inconsistency, not an approved steady-state billing flow
+- If a legacy organization is encountered without a current subscription, billing read endpoints remain pure and surface that inconsistency as:
+  - `GET /billing/subscription` -> `subscription = null`
+  - `GET /billing/entitlements` -> `access_active = false`, `blocking_reason = no_subscription`
+  - `GET /billing/usage` -> `subscription_id = null`, `plan_id = null`
+- Legacy missing-subscription handling is diagnostic read behavior only and does not authorize a second bootstrap path
+
+- Reason:
+  - keeps billing reads pure and predictable
+  - preserves the approved `Platform Admin` mutation boundary for later commercial state changes
+  - makes the initial commercial state deterministic and auditable at the same root-tenant bootstrap boundary where the organization is created
+
+## D-102: Billing Lifecycle Ownership Boundary
+
+- Status: Approved
+- Meridian distinguishes between:
+  - system-owned subscription lifecycle mutations
+  - `Platform Admin` exception mutations
+- This refines the earlier coarse statement that `Platform Admin` owns all subscription-state mutations
+
+### System-owned lifecycle mutations
+
+- The following lifecycle flows are system-owned:
+  - initial subscription bootstrap at organization creation
+  - future payment-success synchronization
+  - future recurring renewal or paid period rollover
+  - future normal cancellation synchronization from the billing system of record
+  - future natural expiry at the end of a subscription or trial period
+  - future reactivation after successful payment or synchronized recovery
+- System-owned lifecycle mutations are not tenant-owned actions
+- System-owned lifecycle mutations are not `Platform Admin` actions
+- System-owned lifecycle mutations must still write audit history with system/source metadata
+
+### Platform Admin exception mutations
+
+- `Platform Admin` retains ownership of exception and override flows:
+  - manual plan overrides
+  - manual status overrides
+  - manual trial grant or extension
+  - enterprise custom contract setup
+  - support recovery
+  - corruption repair
+- `PATCH /billing/subscription` remains the MVP exception surface for those actions
+- `PATCH /billing/subscription` is not the normal lifecycle engine for subscription state
+
+### Future Stripe boundary
+
+- Future Stripe or payment-processor webhooks belong to the system-owned lifecycle path
+- Processor synchronization must mutate Meridian-owned subscription state as a system action
+- Processor synchronization must not impersonate a tenant actor
+- Processor synchronization must not be modeled as `Platform Admin` activity
+
+- Reason:
+  - normal billing lifecycle events are operational system facts, not support overrides
+  - separating system lifecycle from human exception handling keeps audit meaning clear
+  - this fits the already approved future processor-sync boundary without widening tenant authority
+
+## D-103: MVP Money and Currency Boundary
+
+- Status: Approved
+- Meridian MVP uses one platform currency only:
+  - `USD`
+- No organization-level currency exists in MVP
+- No advertiser-level currency exists in MVP
+- No publisher-level currency exists in MVP
+- No subscription-level currency override exists in MVP
+- No FX conversion exists in MVP
+- No multi-currency reporting exists in MVP
+
+### Monetary scope
+
+- The single-currency boundary applies to all Meridian MVP monetary values, including:
+  - advertiser event payouts
+  - assignment payout overrides
+  - finalized conversion financial snapshots
+  - payout rows
+  - payout adjustments
+  - financial reports
+  - future plan pricing and subscription commercial terms
+
+### Money representation
+
+- Monetary values remain fixed-point decimal amounts with two fractional digits
+- API transport continues to expose money as decimal strings
+- Internal database storage continues to use exact decimal numeric types rather than binary floating point
+
+### Future boundary
+
+- Multi-currency support requires a separate approved architecture slice
+- FX conversion requires a separate approved architecture slice
+- Future Stripe pricing in MVP-compatible mode must use the same single platform currency
+
+- Reason:
+  - the current payout, adjustment, reporting, and billing model already assumes one coherent money domain
+  - freezing a single currency avoids silent inconsistency before any processor integration or pricing expansion

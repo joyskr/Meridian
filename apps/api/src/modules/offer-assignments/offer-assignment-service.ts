@@ -90,15 +90,35 @@ export class OfferAssignmentService {
         postbackPercent: input.postbackPercent ?? 100
       });
 
+      const createdOverrides = input.payoutOverrides.map((override) => ({
+        id: createPublicId('aov'),
+        eventCode: override.eventCode,
+        publisherPayoutAmount: override.publisherPayoutAmount
+      }));
+
       await repository.replacePayoutOverrides(
         actor.organizationId,
         assignment.id,
-        input.payoutOverrides.map((override) => ({
-          id: createPublicId('aov'),
-          eventCode: override.eventCode,
-          publisherPayoutAmount: override.publisherPayoutAmount
-        }))
+        createdOverrides
       );
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_assignment_create',
+        entityType: 'offer_assignment',
+        entityId: assignment.id,
+        details: JSON.stringify({
+          before: null,
+          after: buildAssignmentAuditState(assignment, createdOverrides),
+          metadata: {
+            status_change: 'created',
+            payout_affecting_change: true
+          }
+        })
+      });
 
       return assignment.id;
     });
@@ -142,8 +162,10 @@ export class OfferAssignmentService {
       validateOverrideEventCodes(input.payoutOverrides, eventDefinitions);
     }
 
+    const previousOverrides = await this.repository.listPayoutOverrides(assignment.id);
+
     await this.repository.withTransaction(async (repository) => {
-      await repository.updateAssignment({
+      const updatedAssignment = await repository.updateAssignment({
         id: assignment.id,
         redirectUrl: resolveRedirectUrl(input.redirectUrl, assignment.redirect_url),
         conversionVisibilityPercent:
@@ -151,17 +173,57 @@ export class OfferAssignmentService {
         postbackPercent: input.postbackPercent ?? assignment.postback_percent
       });
 
-      if (input.payoutOverrides) {
-        await repository.replacePayoutOverrides(
-          actor.organizationId,
-          assignment.id,
-          input.payoutOverrides.map((override) => ({
+      if (!updatedAssignment) {
+        throw new AppError(
+          'offer_assignment_not_found',
+          'not_found',
+          'Offer assignment not found',
+          404
+        );
+      }
+
+      const nextOverrides = input.payoutOverrides
+        ? input.payoutOverrides.map((override) => ({
             id: createPublicId('aov'),
             eventCode: override.eventCode,
             publisherPayoutAmount: override.publisherPayoutAmount
           }))
+        : previousOverrides.map((override) => ({
+            id: override.id,
+            eventCode: override.event_code,
+            publisherPayoutAmount: override.publisher_payout_amount
+          }));
+
+      if (input.payoutOverrides) {
+        await repository.replacePayoutOverrides(
+          actor.organizationId,
+          assignment.id,
+          nextOverrides
         );
       }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_assignment_update',
+        entityType: 'offer_assignment',
+        entityId: assignment.id,
+        details: JSON.stringify({
+          before: buildAssignmentAuditState(assignment, previousOverrides),
+          after: buildAssignmentAuditState(updatedAssignment, nextOverrides),
+          metadata: {
+            custom_override_changed:
+              serializeAssignmentOverrides(previousOverrides) !==
+              serializeAssignmentOverrides(nextOverrides),
+            payout_affecting_change:
+              assignment.postback_percent !== updatedAssignment.postback_percent ||
+              serializeAssignmentOverrides(previousOverrides) !==
+                serializeAssignmentOverrides(nextOverrides)
+          }
+        })
+      });
     });
 
     return this.getAssignment(actor, assignment.id);
@@ -184,7 +246,32 @@ export class OfferAssignmentService {
       );
     }
 
-    await this.repository.updateAssignmentStatus(assignment.id, 'paused', null);
+    await this.repository.withTransaction(async (repository) => {
+      const updatedAssignment = await repository.updateAssignmentStatus(assignment.id, 'paused', null);
+
+      if (!updatedAssignment) {
+        throw new AppError(
+          'offer_assignment_not_found',
+          'not_found',
+          'Offer assignment not found',
+          404
+        );
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_assignment_pause',
+        entityType: 'offer_assignment',
+        entityId: assignment.id,
+        details: JSON.stringify({
+          before: { status: assignment.status },
+          after: { status: updatedAssignment.status }
+        })
+      });
+    });
     return this.getAssignment(actor, assignment.id);
   }
 
@@ -210,7 +297,32 @@ export class OfferAssignmentService {
       this.requireAssignablePublisher(actor.organizationId, assignment.publisher_id)
     ]);
 
-    await this.repository.updateAssignmentStatus(assignment.id, 'active', null);
+    await this.repository.withTransaction(async (repository) => {
+      const updatedAssignment = await repository.updateAssignmentStatus(assignment.id, 'active', null);
+
+      if (!updatedAssignment) {
+        throw new AppError(
+          'offer_assignment_not_found',
+          'not_found',
+          'Offer assignment not found',
+          404
+        );
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_assignment_resume',
+        entityType: 'offer_assignment',
+        entityId: assignment.id,
+        details: JSON.stringify({
+          before: { status: assignment.status },
+          after: { status: updatedAssignment.status }
+        })
+      });
+    });
     return this.getAssignment(actor, assignment.id);
   }
 
@@ -222,7 +334,42 @@ export class OfferAssignmentService {
       return this.getAssignment(actor, assignment.id);
     }
 
-    await this.repository.updateAssignmentStatus(assignment.id, 'archived', new Date());
+    await this.repository.withTransaction(async (repository) => {
+      const updatedAssignment = await repository.updateAssignmentStatus(
+        assignment.id,
+        'archived',
+        new Date()
+      );
+
+      if (!updatedAssignment) {
+        throw new AppError(
+          'offer_assignment_not_found',
+          'not_found',
+          'Offer assignment not found',
+          404
+        );
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_assignment_archive',
+        entityType: 'offer_assignment',
+        entityId: assignment.id,
+        details: JSON.stringify({
+          before: {
+            status: assignment.status,
+            archived_at: assignment.archived_at ? assignment.archived_at.toISOString() : null
+          },
+          after: {
+            status: updatedAssignment.status,
+            archived_at: updatedAssignment.archived_at ? updatedAssignment.archived_at.toISOString() : null
+          }
+        })
+      });
+    });
     return this.getAssignment(actor, assignment.id);
   }
 
@@ -245,7 +392,38 @@ export class OfferAssignmentService {
       assignment.id
     );
 
-    await this.repository.updateAssignmentStatus(assignment.id, 'paused', null);
+    await this.repository.withTransaction(async (repository) => {
+      const updatedAssignment = await repository.updateAssignmentStatus(assignment.id, 'paused', null);
+
+      if (!updatedAssignment) {
+        throw new AppError(
+          'offer_assignment_not_found',
+          'not_found',
+          'Offer assignment not found',
+          404
+        );
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_assignment_restore',
+        entityType: 'offer_assignment',
+        entityId: assignment.id,
+        details: JSON.stringify({
+          before: {
+            status: assignment.status,
+            archived_at: assignment.archived_at ? assignment.archived_at.toISOString() : null
+          },
+          after: {
+            status: updatedAssignment.status,
+            archived_at: updatedAssignment.archived_at ? updatedAssignment.archived_at.toISOString() : null
+          }
+        })
+      });
+    });
     return this.getAssignment(actor, assignment.id);
   }
 
@@ -500,4 +678,56 @@ function resolveRedirectUrl(nextRedirectUrl: string | undefined, currentRedirect
   }
 
   return resolved;
+}
+
+function buildAssignmentAuditState(
+  assignment:
+    | OfferAssignmentWithRelationsRecord
+    | {
+        offer_id: string;
+        publisher_id: string;
+        redirect_url: string | null;
+        conversion_visibility_percent: number;
+        postback_percent: number;
+        status: OfferAssignmentStatus;
+        archived_at: Date | null;
+      },
+  payoutOverrides: Array<
+    | OfferAssignmentPayoutOverrideWithEventRecord
+    | { eventCode: string; publisherPayoutAmount: string }
+  >
+) {
+  return {
+    offer_id: assignment.offer_id,
+    publisher_id: assignment.publisher_id,
+    redirect_url: assignment.redirect_url,
+    conversion_visibility_percent: assignment.conversion_visibility_percent,
+    postback_percent: assignment.postback_percent,
+    status: assignment.status,
+    archived_at: assignment.archived_at ? assignment.archived_at.toISOString() : null,
+    payout_overrides: payoutOverrides.map((override) => ({
+      event_code: 'event_code' in override ? override.event_code : override.eventCode,
+      publisher_payout_amount:
+        'publisher_payout_amount' in override
+          ? override.publisher_payout_amount
+          : override.publisherPayoutAmount
+    }))
+  };
+}
+
+function serializeAssignmentOverrides(
+  payoutOverrides: Array<
+    | OfferAssignmentPayoutOverrideWithEventRecord
+    | { eventCode: string; publisherPayoutAmount: string }
+  >
+) {
+  return JSON.stringify(
+    payoutOverrides.map((override) => ({
+      event_code: 'event_code' in override ? override.event_code : override.eventCode,
+      publisher_payout_amount:
+        'publisher_payout_amount' in override
+          ? override.publisher_payout_amount
+          : override.publisherPayoutAmount
+    }))
+  );
 }

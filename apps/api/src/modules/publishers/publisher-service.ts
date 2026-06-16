@@ -41,17 +41,39 @@ export class PublisherService {
     const name = normalizeName(input.name);
     await this.ensureActiveNameAvailable(actor.organizationId, name);
 
-    const publisher = await this.repository.createPublisher({
-      id: createPublicId('pub'),
-      organizationId: actor.organizationId,
-      name,
-      normalizedName: normalizePublisherName(name),
-      websiteUrl: normalizeNullable(input.websiteUrl),
-      primaryContactName: normalizeNullable(input.primaryContactName),
-      primaryContactEmail: normalizeEmail(input.primaryContactEmail),
-      notes: normalizeNullable(input.notes),
-      publisherTier: input.publisherTier ?? 'tier_1',
-      publisherPostbackPercent: input.publisherPostbackPercent ?? 100
+    const publisher = await this.repository.withTransaction(async (repository) => {
+      const createdPublisher = await repository.createPublisher({
+        id: createPublicId('pub'),
+        organizationId: actor.organizationId,
+        name,
+        normalizedName: normalizePublisherName(name),
+        websiteUrl: normalizeNullable(input.websiteUrl),
+        primaryContactName: normalizeNullable(input.primaryContactName),
+        primaryContactEmail: normalizeEmail(input.primaryContactEmail),
+        notes: normalizeNullable(input.notes),
+        publisherTier: input.publisherTier ?? 'tier_1',
+        publisherPostbackPercent: input.publisherPostbackPercent ?? 100
+      });
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'publisher_create',
+        entityType: 'publisher',
+        entityId: createdPublisher.id,
+        details: JSON.stringify({
+          before: null,
+          after: buildPublisherAuditState(createdPublisher),
+          metadata: {
+            status_change: 'created',
+            payout_affecting_change: true
+          }
+        })
+      });
+
+      return createdPublisher;
     });
 
     return {
@@ -89,28 +111,56 @@ export class PublisherService {
     const nextName = input.name !== undefined ? normalizeName(input.name) : publisher.name;
     await this.ensureActiveNameAvailable(actor.organizationId, nextName, publisher.id);
 
-    const updatedPublisher = await this.repository.updatePublisher({
-      id: publisher.id,
-      name: nextName,
-      normalizedName: normalizePublisherName(nextName),
-      websiteUrl: input.websiteUrl !== undefined ? normalizeNullable(input.websiteUrl) : publisher.website_url,
-      primaryContactName:
-        input.primaryContactName !== undefined
-          ? normalizeNullable(input.primaryContactName)
-          : publisher.primary_contact_name,
-      primaryContactEmail:
-        input.primaryContactEmail !== undefined
-          ? normalizeEmail(input.primaryContactEmail)
-          : publisher.primary_contact_email,
-      notes: input.notes !== undefined ? normalizeNullable(input.notes) : publisher.notes,
-      publisherTier:
-        input.publisherTier !== undefined && input.publisherTier !== null
-          ? input.publisherTier
-          : publisher.publisher_tier,
-      publisherPostbackPercent:
-        input.publisherPostbackPercent !== undefined && input.publisherPostbackPercent !== null
-          ? input.publisherPostbackPercent
-          : publisher.publisher_postback_percent
+    const updatedPublisher = await this.repository.withTransaction(async (repository) => {
+      const updated = await repository.updatePublisher({
+        id: publisher.id,
+        name: nextName,
+        normalizedName: normalizePublisherName(nextName),
+        websiteUrl:
+          input.websiteUrl !== undefined ? normalizeNullable(input.websiteUrl) : publisher.website_url,
+        primaryContactName:
+          input.primaryContactName !== undefined
+            ? normalizeNullable(input.primaryContactName)
+            : publisher.primary_contact_name,
+        primaryContactEmail:
+          input.primaryContactEmail !== undefined
+            ? normalizeEmail(input.primaryContactEmail)
+            : publisher.primary_contact_email,
+        notes: input.notes !== undefined ? normalizeNullable(input.notes) : publisher.notes,
+        publisherTier:
+          input.publisherTier !== undefined && input.publisherTier !== null
+            ? input.publisherTier
+            : publisher.publisher_tier,
+        publisherPostbackPercent:
+          input.publisherPostbackPercent !== undefined && input.publisherPostbackPercent !== null
+            ? input.publisherPostbackPercent
+            : publisher.publisher_postback_percent
+      });
+
+      if (!updated) {
+        return null;
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'publisher_update',
+        entityType: 'publisher',
+        entityId: updated.id,
+        details: JSON.stringify({
+          before: buildPublisherAuditState(publisher),
+          after: buildPublisherAuditState(updated),
+          metadata: {
+            payout_affecting_change:
+              publisher.publisher_tier !== updated.publisher_tier ||
+              publisher.publisher_postback_percent !== updated.publisher_postback_percent
+          }
+        })
+      });
+
+      return updated;
     });
 
     if (!updatedPublisher) {
@@ -133,11 +183,33 @@ export class PublisherService {
       };
     }
 
-    const archivedPublisher = await this.repository.updatePublisherStatus(
-      publisher.id,
-      'archived',
-      new Date()
-    );
+    const archivedPublisher = await this.repository.withTransaction(async (repository) => {
+      const updated = await repository.updatePublisherStatus(publisher.id, 'archived', new Date());
+
+      if (!updated) {
+        return null;
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'publisher_archive',
+        entityType: 'publisher',
+        entityId: updated.id,
+        details: JSON.stringify({
+          before: buildPublisherAuditState(publisher),
+          after: buildPublisherAuditState(updated),
+          metadata: {
+            previous_status: publisher.status,
+            next_status: updated.status
+          }
+        })
+      });
+
+      return updated;
+    });
 
     if (!archivedPublisher) {
       throw new AppError('publisher_not_found', 'not_found', 'Publisher not found', 404);
@@ -161,11 +233,33 @@ export class PublisherService {
 
     await this.ensureActiveNameAvailable(actor.organizationId, publisher.name, publisher.id);
 
-    const restoredPublisher = await this.repository.updatePublisherStatus(
-      publisher.id,
-      'active',
-      null
-    );
+    const restoredPublisher = await this.repository.withTransaction(async (repository) => {
+      const updated = await repository.updatePublisherStatus(publisher.id, 'active', null);
+
+      if (!updated) {
+        return null;
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'publisher_restore',
+        entityType: 'publisher',
+        entityId: updated.id,
+        details: JSON.stringify({
+          before: buildPublisherAuditState(publisher),
+          after: buildPublisherAuditState(updated),
+          metadata: {
+            previous_status: publisher.status,
+            next_status: updated.status
+          }
+        })
+      });
+
+      return updated;
+    });
 
     if (!restoredPublisher) {
       throw new AppError('publisher_not_found', 'not_found', 'Publisher not found', 404);
@@ -191,7 +285,28 @@ export class PublisherService {
   ) {
     ensurePublisherControlAdmin(actor);
 
-    await this.repository.replaceTierSettings(actor.organizationId, settings);
+    const currentSettings = await this.repository.listTierSettings(actor.organizationId);
+
+    await this.repository.withTransaction(async (repository) => {
+      await repository.replaceTierSettings(actor.organizationId, settings);
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'publisher_tier_settings_update',
+        entityType: 'organization_publisher_tier_settings',
+        entityId: actor.organizationId,
+        details: JSON.stringify({
+          before: buildTierSettingsAuditState(currentSettings),
+          after: settings,
+          metadata: {
+            payout_affecting_change: true
+          }
+        })
+      });
+    });
+
     return this.getTierSettings(actor);
   }
 
@@ -299,6 +414,31 @@ function presentTierSettings(settings: Array<{ tier: PublisherTier; payout_perce
   }
 
   return tierSettings;
+}
+
+function buildPublisherAuditState(publisher: PublisherRecord) {
+  return {
+    name: publisher.name,
+    website_url: publisher.website_url,
+    primary_contact_name: publisher.primary_contact_name,
+    primary_contact_email: publisher.primary_contact_email,
+    notes: publisher.notes,
+    publisher_tier: publisher.publisher_tier,
+    publisher_postback_percent: publisher.publisher_postback_percent,
+    status: publisher.status,
+    archived_at: publisher.archived_at ? publisher.archived_at.toISOString() : null
+  };
+}
+
+function buildTierSettingsAuditState(
+  settings: Array<{ tier: PublisherTier; payout_percent: number; updated_at: Date }>
+) {
+  return {
+    tier_1: settings.find((setting) => setting.tier === 'tier_1')?.payout_percent ?? 0,
+    tier_2: settings.find((setting) => setting.tier === 'tier_2')?.payout_percent ?? 0,
+    tier_3: settings.find((setting) => setting.tier === 'tier_3')?.payout_percent ?? 0,
+    tier_4: settings.find((setting) => setting.tier === 'tier_4')?.payout_percent ?? 0
+  };
 }
 
 function normalizeName(value: string) {

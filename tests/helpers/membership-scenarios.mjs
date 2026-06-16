@@ -23,16 +23,22 @@ export async function createVerifiedUser(context, email, password = 'Password123
 }
 
 export async function loginAgent(context, email, password = 'Password123!') {
-  const agent = request.agent(context.app);
+  const agent = createBrowserAgent(context);
   const loginResponse = await agent.post('/auth/login').send({
     email,
     password
   });
+  const rawSessionToken = readSessionToken(loginResponse.headers['set-cookie'], context.runtime.config.sessionCookieName);
 
   return {
     agent,
-    loginResponse
+    loginResponse,
+    rawSessionToken
   };
+}
+
+export function createBrowserAgent(context) {
+  return attachBrowserOrigin(request.agent(context.app), context.runtime.config.webOrigin);
 }
 
 export async function createOrganization(agent, name) {
@@ -67,4 +73,25 @@ export async function addOrganizationMember(
     ...user,
     membershipId
   };
+}
+
+function attachBrowserOrigin(agent, origin) {
+  for (const method of ['get', 'post', 'patch', 'delete', 'put', 'head', 'options']) {
+    const original = agent[method].bind(agent);
+    agent[method] = (...args) => original(...args).set('Origin', origin);
+  }
+
+  return agent;
+}
+
+function readSessionToken(setCookieHeaders, cookieName) {
+  const headers = Array.isArray(setCookieHeaders) ? setCookieHeaders : [];
+  const cookieHeader = headers.find((header) => header.startsWith(`${cookieName}=`));
+
+  if (!cookieHeader) {
+    return null;
+  }
+
+  const match = cookieHeader.match(new RegExp(`^${cookieName}=([^;]+)`));
+  return match?.[1] ?? null;
 }

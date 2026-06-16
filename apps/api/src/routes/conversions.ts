@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
+import type { BillingService } from '../modules/billing/billing-service.js';
 import type { MembershipService } from '../modules/memberships/membership-service.js';
 import type { ConversionService } from '../modules/conversions/conversion-service.js';
 import { parseBody } from '../platform/http/validation.js';
 import { requireAuthenticatedActor } from '../platform/http/authenticated-session.js';
+import { requireOrganizationWriteEntitlement } from '../platform/http/organization-write-gate.js';
 import {
   ingestConversionBodySchema,
   ingestConversionQuerySchema,
@@ -13,6 +15,7 @@ import {
 
 type ConversionsRouterDependencies = {
   authService: AuthService;
+  billingService: BillingService;
   membershipService: MembershipService;
   conversionService: ConversionService;
   config: RuntimeConfig;
@@ -20,6 +23,7 @@ type ConversionsRouterDependencies = {
 
 export function createConversionsRouter({
   authService,
+  billingService,
   membershipService,
   conversionService,
   config
@@ -97,6 +101,7 @@ export function createConversionsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await conversionService.reprocessConversion(
         organizationActor,
         request.params.conversionId

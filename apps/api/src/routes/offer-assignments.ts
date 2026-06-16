@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
+import type { BillingService } from '../modules/billing/billing-service.js';
 import type { MembershipService } from '../modules/memberships/membership-service.js';
 import type { OfferAssignmentService } from '../modules/offer-assignments/offer-assignment-service.js';
 import { parseBody } from '../platform/http/validation.js';
 import { requireAuthenticatedActor } from '../platform/http/authenticated-session.js';
+import { requireOrganizationWriteEntitlement } from '../platform/http/organization-write-gate.js';
 import {
   createOfferAssignmentSchema,
   listOfferAssignmentsQuerySchema,
@@ -13,6 +15,7 @@ import {
 
 type OfferAssignmentsRouterDependencies = {
   authService: AuthService;
+  billingService: BillingService;
   membershipService: MembershipService;
   offerAssignmentService: OfferAssignmentService;
   config: RuntimeConfig;
@@ -20,6 +23,7 @@ type OfferAssignmentsRouterDependencies = {
 
 export function createOfferAssignmentsRouter({
   authService,
+  billingService,
   membershipService,
   offerAssignmentService,
   config
@@ -30,6 +34,7 @@ export function createOfferAssignmentsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(createOfferAssignmentSchema, request.body);
       const result = await offerAssignmentService.createAssignment(organizationActor, {
         offerId: body.offer_id,
@@ -82,6 +87,7 @@ export function createOfferAssignmentsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updateOfferAssignmentSchema, request.body);
       const result = await offerAssignmentService.updateAssignment(
         organizationActor,
@@ -107,6 +113,7 @@ export function createOfferAssignmentsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerAssignmentService.pauseAssignment(
         organizationActor,
         request.params.assignmentId
@@ -122,6 +129,7 @@ export function createOfferAssignmentsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerAssignmentService.resumeAssignment(
         organizationActor,
         request.params.assignmentId
@@ -137,6 +145,7 @@ export function createOfferAssignmentsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerAssignmentService.archiveAssignment(
         organizationActor,
         request.params.assignmentId
@@ -152,6 +161,7 @@ export function createOfferAssignmentsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerAssignmentService.restoreAssignment(
         organizationActor,
         request.params.assignmentId

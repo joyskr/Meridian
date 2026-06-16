@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
+import type { BillingService } from '../modules/billing/billing-service.js';
 import type { MembershipService } from '../modules/memberships/membership-service.js';
 import type { PublisherService } from '../modules/publishers/publisher-service.js';
 import { parseBody } from '../platform/http/validation.js';
 import { requireAuthenticatedActor } from '../platform/http/authenticated-session.js';
+import { requireOrganizationWriteEntitlement } from '../platform/http/organization-write-gate.js';
 import {
   createPublisherSchema,
   listPublishersQuerySchema,
@@ -14,6 +16,7 @@ import {
 
 type PublishersRouterDependencies = {
   authService: AuthService;
+  billingService: BillingService;
   membershipService: MembershipService;
   publisherService: PublisherService;
   config: RuntimeConfig;
@@ -21,6 +24,7 @@ type PublishersRouterDependencies = {
 
 export function createPublishersRouter({
   authService,
+  billingService,
   membershipService,
   publisherService,
   config
@@ -31,6 +35,7 @@ export function createPublishersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(createPublisherSchema, request.body);
       const result = await publisherService.createPublisher(organizationActor, {
         name: body.name,
@@ -80,6 +85,7 @@ export function createPublishersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updatePublisherSchema, request.body);
       const result = await publisherService.updatePublisher(organizationActor, request.params.publisherId, {
         name: body.name,
@@ -101,6 +107,7 @@ export function createPublishersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await publisherService.archivePublisher(
         organizationActor,
         request.params.publisherId
@@ -116,6 +123,7 @@ export function createPublishersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await publisherService.restorePublisher(
         organizationActor,
         request.params.publisherId
@@ -143,6 +151,7 @@ export function createPublishersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updatePublisherTierSettingsSchema, request.body);
       const result = await publisherService.updateTierSettings(organizationActor, {
         tier_1: body.tier_1,

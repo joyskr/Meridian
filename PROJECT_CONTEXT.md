@@ -151,6 +151,115 @@
   - duplicate-payment protection is enforced through one persisted payout row per finalized conversion
   - manual conversion reprocessing is now blocked whenever a conversion already belongs to any persisted payout row
   - payout lifecycle audit logs are now written for batch creation, draft deletion, approval, export, and reconciliation
+- Phase 7.2 payout adjustment flow implemented:
+  - append-only payout adjustment records added with immutable `adj_*` public IDs
+  - payout adjustment create, list, and detail routes implemented
+  - payout adjustments are now rejected for payout rows in draft batches so draft batch deletion cannot indirectly erase adjustment history
+  - payout detail now exposes original payout, effective payout, and immutable adjustment history
+  - payout batch reads now distinguish immutable `original_publisher_total` from derived `effective_publisher_total`
+  - payout batch and payout read models now surface adjustment-derived effective publisher payout without mutating historical payout rows
+  - payout adjustment create attempts are audit logged, including schema-invalid requests, RBAC-denied attempts, and business failures
+  - payout adjustment UI added as the minimum payout management surface
+  - payout adjustment golden-data coverage added
+- Phase 8 reporting architecture reviewed and frozen before implementation:
+  - reporting is read-only and remains a projection over authoritative tracking, conversion, payout, and adjustment records
+  - traffic reporting is driven by `clicked_at`
+  - conversion received and rejected metrics are driven by `received_at`
+  - conversion finalized and conversion-financial metrics are driven by `finalized_at`
+  - payout batch operational metrics are driven by `approved_at`, `exported_at`, and `reconciled_at`
+  - reporting must expose original publisher payout totals, adjustment totals, and effective publisher payout totals separately
+  - reporting visibility is allowed for `owner`, `admin`, `manager`, and `analyst`, and denied for `viewer`
+  - MVP reporting uses live PostgreSQL queries and excludes Redis, OLAP engines, and background aggregation
+  - CSV is the only approved MVP report export format
+- Phase 8.1 reporting implemented:
+  - `GET /reports/traffic`, `GET /reports/conversions`, `GET /reports/financial`, and `GET /reports/payout-batches` implemented in the Node API
+  - reporting remains read-only and derives only from authoritative click, conversion, payout, and adjustment facts
+  - traffic reports expose `click_count` and distinct non-null hashed-IP `unique_click_count`
+  - conversion reports expose received, finalized, rejected, and uncapped `event_conversion_rate`
+  - financial reports expose advertiser totals, original publisher totals, adjustment totals, effective publisher totals, `earnings_per_click`, and `effective_earnings_per_click`
+  - payout-batch reports expose approved, exported, and reconciled operational counts
+  - day and month grouping implemented across the approved reporting time axes
+  - publisher, advertiser, offer, event-type, and batch dimensions implemented at the approved MVP scope
+  - CSV export implemented directly on the four reporting endpoints
+  - simple read-only reporting table screens added in `apps/web`
+  - reporting unit, integration, contract, security, end-to-end, and golden-data coverage added
+- Phase 8.2 remaining UI scope reviewed and frozen before implementation:
+  - date-range filters
+  - bucket-selection controls
+  - dimension-selection controls
+  - column sorting
+  - pagination with page size and page navigation
+  - direct CSV download buttons only
+  - no report export jobs or export-status screens
+- Phase 8.2 reporting UI refinement implemented:
+  - the existing four reporting endpoints now accept date-range, sorting, and pagination query parameters
+  - report screens now support start date, end date, bucket selection, dimension selection, column sorting, page size, and previous/next pagination
+  - report JSON responses now expose explicit `filters`, `sorting`, and `pagination` metadata
+  - direct CSV download buttons remain the only export UX
+  - CSV downloads respect active filters and sorting while intentionally bypassing pagination
+  - no new reporting endpoints, export jobs, export-status entities, async exports, queues, charts, or dashboard widgets were introduced
+  - reporting unit, integration, contract, security, end-to-end, and golden-data coverage were extended for filters, sorting, pagination, CSV, and deterministic fixtures
+- Phase 9.1 billing and subscription architecture reviewed and frozen before implementation:
+  - billing remains organization-scoped with exactly one current subscription per organization in steady state
+  - plans are platform-owned catalog records shared across organizations and are not tenant-owned
+  - subscriptions use the minimum lifecycle states `trialing`, `active`, `suspended`, `cancelled`, and `expired`
+  - trial is a subscription state, not a separate entity, and only one trial window is approved per organization in MVP
+  - no automatic grace-period engine exists in MVP
+  - entitlements are derived from subscription status plus assigned plan and are not independent customer-managed billing records
+  - usage is bounded to future organization-scoped entitlement checks and is not a metered pricing engine
+  - owner and admin may read billing state; manual subscription and plan mutations remain `Platform Admin` only in MVP
+  - expiry never deletes tenant data or rewrites historical tracking, conversion, payout, adjustment, or reporting facts
+  - future Stripe integration is explicitly bounded as an external reference and synchronization layer, not a replacement for Meridian-owned identifiers or state
+  - Phase 12 architecture review refined billing lifecycle ownership:
+    - system-owned lifecycle mutations cover bootstrap, future payment synchronization, renewal, natural cancellation, natural expiry, and payment-driven reactivation
+    - `Platform Admin` remains the exception and override path for trial extension, custom deals, support recovery, and corruption repair
+  - Phase 12 architecture review froze one platform currency for MVP:
+    - `USD` only
+    - no multi-currency or FX model exists in MVP
+- Phase 9.1 billing core implemented:
+  - plan catalog and subscription persistence added through `plans` and `subscriptions`
+  - one current subscription per organization is enforced with database uniqueness on `subscriptions.organization_id`
+  - immutable `pln_*` plan IDs and `sub_*` subscription IDs implemented
+  - `GET /billing/subscription`, `GET /billing/plans`, `GET /billing/entitlements`, `GET /billing/usage`, and `PATCH /billing/subscription` implemented in the Node API
+  - owner and admin billing reads implemented; manager, analyst, and viewer remain denied
+  - manual billing mutation remains `Platform Admin` only and is currently implemented through the internal `PLATFORM_ADMIN_EMAILS` allowlist plus active organization membership resolution
+  - Phase 12 architecture review froze initial subscription bootstrap as a system-owned organization-creation operation rather than a billing-read side effect
+  - the current lazy first-billing-read initialization behavior is now treated as architecture drift that must be corrected in a later implementation slice
+  - entitlements are implemented as read-only projections from subscription status plus assigned plan
+  - usage is implemented as an organization-scoped placeholder read model and does not meter clicks, conversions, payouts, or adjustments
+  - read-only billing screens added in `apps/web`
+  - billing unit, integration, contract, security, and end-to-end coverage added
+- Phase 9.2 entitlements, usage, and gating implemented:
+  - entitlements are evaluated from current subscription, assigned plan, and current time
+  - inactive subscription states move the tenant into read-only application access rather than deleting or hiding historical data
+  - owner/admin billing reads remain available in all subscription states
+  - server-side billing gating is applied only to authenticated organization-scoped write endpoints
+  - public click and conversion ingest surfaces remain on their existing tracking and attribution rules in MVP and are not newly gated by billing enforcement
+  - usage remains an informational organization-scoped read model only and is not a pricing engine or metered-billing surface
+  - billing UI now surfaces subscription state, entitlement projection, and usage information without adding self-service mutation
+- Phase 10.2 security hardening implemented:
+  - configurable fixed-window rate limiting added for public ingest and public auth challenge routes
+  - repeated failed-login throttling added without changing invalid-credential disclosure behavior
+  - password-reset request throttling added without disclosing whether an email exists
+  - trusted-origin CSRF validation added for authenticated browser mutation routes
+  - security middleware centralized rate limiting, throttling, CSRF checks, and structured security warning logs without adding business logic
+  - public click ingest, public conversion ingest, health, readiness, and public auth challenge routes remain outside CSRF enforcement
+  - unit, integration, contract, security, and full regression coverage updated for the hardening slice
+- Phase 11.1 internal operations architecture reviewed and frozen:
+  - internal operations are Meridian-owned cross-tenant support surfaces
+  - internal operations are `Platform Admin` only and are separate from tenant owner/admin authority
+  - the internal operations module is read-only in MVP
+  - `PlatformActor` is separate from `OrganizationActor`, is not organization-scoped, and does not require `active_organization_id`
+  - internal operations must not create fake tenant context or widen tenant services
+  - exact public-ID lookup is the authoritative investigation path
+  - global search is approved as a read-only discovery surface only
+  - organizations and users receive support-oriented list views
+  - all supported internal domains receive exact-detail lookup by public ID
+  - every internal lookup must create a privileged-access audit record
+  - privileged-access audits are platform-only, never tenant-visible, and must record success, not-found, empty-result, and denied-access outcomes
+  - internal operations must use dedicated internal read repositories and approved projections; secret-bearing fields are excluded
+  - internal search is the only approved cross-tenant exception to normal organization-scoped search rules and must remain bounded, minimal, and non-analytic
+  - internal operations must remain inside explicit `/internal/*` endpoints with bounded endpoint-specific response shapes; wildcard admin surfaces, query DSLs, GraphQL, bulk actions, and export behaviors are excluded
 - Conversion-attribution architecture reviewed and frozen before Phase 5.2 and Phase 6 implementation:
   - one click may legitimately produce many conversions
   - conversions use immutable `cnv_*` public IDs
@@ -173,9 +282,12 @@
 
 ## Implementation State
 
-- Business modules outside auth, organizations, and membership RBAC remain unimplemented
-- Reporting, billing, and audit modules remain unimplemented
+- Business modules are implemented through Phase 8.2 across publishers, advertisers, offers, offer assignments, tracking, conversions, payouts, payout adjustments, and reporting
+- Billing modules are implemented through Phase 9.2 subscription, entitlement evaluation, usage reporting, and write-gating enforcement
+- Organization-scoped billing gating is now active only on authenticated write routes; historical reads remain unchanged
+- Audit logging now includes dedicated read APIs, filtering, pagination, and an organization-scoped audit UI for owner/admin investigation
 - Payout backend is implemented for Phase 7 core batching and lifecycle flows
+- Reporting backend and refined read-only reporting UI are implemented through Phase 8.2
 - Authentication core is implemented for Phase 1.1
 - Organization onboarding is implemented for Phase 1.2
 - Membership administration and RBAC are implemented for Phase 2.1
@@ -205,9 +317,9 @@
 - Phase 5.2 click metadata privacy boundary is complete
 - Phase 6.1 conversion intake is complete
 - Phase 6.2 backend attribution and reprocessing is complete
-- Phase 7 payout backend is partially complete:
-  - payout calculation, preview, creation, reads, and lifecycle transitions implemented
-  - payout adjustment flow and payout UI remain unimplemented
+- Phase 7 payout backend is implemented through adjustment flow:
+  - payout calculation, preview, creation, reads, lifecycle transitions, and payout adjustments implemented
+  - payout management UI is implemented at the minimum scope
 - Workspace build validation passed
 - Direct TypeScript validation passed for `web`, `api`, `worker`, and `contracts`
 - Lint validation passed
@@ -285,6 +397,16 @@
   - lint validation
   - workspace build validation
   - unit, integration, contract, security, and end-to-end suites
+- Phase 8.1 and 8.2 reporting validation passed:
+  - direct TypeScript validation
+  - lint validation
+  - workspace build validation
+  - unit, integration, contract, security, end-to-end, and golden-data suites
+- Phase 9.1 and 9.2 billing validation passed:
+  - direct TypeScript validation
+  - lint validation
+  - workspace build validation
+  - unit, integration, contract, security, end-to-end, and golden-data suites
 
 ## Approved MVP Scope
 
@@ -342,9 +464,27 @@
 - Phase 6.1 conversion intake complete
 - Phase 6.2 backend complete with remaining UI and golden-data follow-up tasks still open
 - Phase 7 payout backend implemented through batch lifecycle operations
+- Phase 8.1 reporting complete
+- Phase 8.2 reporting UI refinement complete
+- Phase 9.1 billing core complete
+- Phase 9.2 entitlement evaluation, usage reporting, and server-side write gating complete
+- Phase 10.1 audit read APIs and audit UI complete
+- Phase 10.2 security hardening complete
+- Phase 11.1 internal operations complete
+- Dedicated pre-Phase-12 UI professionalization slice complete:
+  - shared `apps/web/components` foundation added for page headers, cards, states, badges, pagination, search, dialogs, and toolbars
+  - shared web shell added with sidebar navigation, top bar, active page highlighting, user context, and organization display
+  - public landing page added at `/` with login and registration entry points
+  - authenticated workspace home remains a professional module-entry surface behind the shell
+  - public landing page now follows the sample marketing layout with a dark hero, product preview, trust row, feature grid, CTA band, and footer
+  - public marketing navigation now includes desktop mega-menu and dropdown behavior for Product, Features, Solutions, Resources, and About
+  - billing, audit, and internal operations screens refactored onto the shared UI primitives
+  - global web styling standardized for spacing, cards, typography, tables, buttons, and responsive desktop/tablet behavior
+  - the Next.js ESLint plugin warning is now resolved and `npm run build` completes cleanly
 - Deployment settings were added for Netlify frontend hosting and Railway API hosting
 - The API now falls back to Railway's injected `PORT` so production health checks can bind correctly
-- Waiting for review before remaining Phase 7 work
+- Phase 7.2 payout adjustment architecture has been reviewed and frozen as append-only payout correction records
+- Waiting for review before Phase 11.2 implementation
 
 ## Known Constraints
 
@@ -355,7 +495,8 @@
 - Update state files as part of every completed task
 - `npm` is the workspace package manager for MVP bootstrap
 - `Next.js` remains presentation-only and is initialized only as a shell
-- Auth, organization onboarding, membership RBAC, offer, assignment, and tracking endpoints exist in the Node API, but later conversion, payout, reporting, billing, and audit endpoints remain unimplemented
+- The web app now has a shared professional shell and reusable UI foundation, but it still consumes only existing API surfaces and does not own business logic
+- Auth, organization onboarding, membership RBAC, offer, assignment, tracking, conversion, payout, payout-adjustment, reporting, billing, and audit read endpoints exist in the Node API
 - `npm run build` works in the shell and is part of the bootstrap gate
 - `node scripts/verify-bootstrap.mjs` intentionally excludes the build step because nested build execution is blocked by the current Windows sandbox
 - `TODO.md` is now the full implementation backlog through Phase 12, not just the current active phase log
@@ -364,7 +505,50 @@
 - Auth tests use `pg-mem` with direct schema seeding and skip the migration runner because repeated `IF NOT EXISTS` migration bootstrap statements are unstable in the `pg-mem` adapter path
 - Tenant access remains derived only through `User` -> `Membership` -> `Organization`
 - `sessions.active_organization_id` is used only as a current-org selection pointer and never as a standalone access grant
-- Billing visibility and audit-log visibility baselines are fixed in RBAC decisions even though those modules are not implemented yet
+- Billing visibility and audit-log visibility baselines are fixed in RBAC decisions
+- Billing is frozen as one current subscription per organization with platform-owned plan catalog records and no multi-subscription hierarchy
+- Manual billing mutation remains `Platform Admin` only in MVP; owner and admin are read-only billing roles
+- Initial subscription bootstrap is now frozen as a system-owned organization-creation operation that creates exactly one current trial subscription on the platform bootstrap plan
+- Billing reads are architecturally pure and must not create subscription state
+- The D-101 corrective patch is implemented:
+  - organization creation now bootstraps the first subscription in the same transaction
+  - the bootstrap binds deterministically to `pln_agency_starter`
+  - the bootstrap creates the first `trialing` subscription window and audits plan assignment, trialing status, and trial window creation
+  - `GET /billing/subscription`, `GET /billing/entitlements`, and `GET /billing/usage` are pure reads with no lazy initialization side effects
+  - legacy organizations missing a subscription now surface a diagnostic read-only state:
+    - `subscription = null`
+    - `blocking_reason = no_subscription`
+    - `usage.subscription_id = null`
+    - `usage.plan_id = null`
+- Billing lifecycle ownership now distinguishes system-owned lifecycle mutations from `Platform Admin` exception and override actions
+- MVP platform-admin billing mutation authority is currently resolved through the internal `PLATFORM_ADMIN_EMAILS` configuration allowlist and still requires active organization membership context
+- Billing expiry is a subscription-state change, not a data-deletion mechanism
+- Feature entitlements are frozen as derived read models over subscription status plus plan and do not introduce metered billing in MVP
+- Meridian MVP money is frozen to a single platform currency:
+  - `USD`
+  - no organization-level or multi-currency money model exists
+- Billing entitlements are implemented as the authoritative server-side evaluation source for authenticated organization-scoped write gating
+- Phase 9.2 gating is implemented as server-side enforcement on authenticated organization-scoped write endpoints only; historical reads remain available under the existing RBAC matrix
+- Billing inactivity is frozen as read-only application access rather than tenant data deletion or visibility collapse
+- Owner/admin billing pages remain readable in all subscription states
+- Usage remains informational only and must not be repurposed as a billable usage ledger without a later approved architecture change
+- Phase 10.2 security hardening is implemented as centralized middleware:
+  - public ingest and public auth routes are rate limited in-process with configurable fixed windows
+  - authenticated browser mutation routes require an allowed `Origin` or fallback `Referer` origin
+  - safe methods, health, readiness, and public ingest remain exempt from CSRF enforcement
+- Phase 11.1 internal operations are frozen as a separate cross-tenant internal support capability and must not inherit tenant-admin semantics
+- Phase 11.1 internal operations are implemented as a dedicated read-only module with:
+  - `PlatformActor` resolution from authenticated user/session plus the configured `PLATFORM_ADMIN_EMAILS` allowlist
+  - no `active_organization_id` requirement
+  - no tenant-membership inheritance
+  - exact lookup by immutable public ID
+  - bounded cross-tenant search and list views for support discovery
+- Internal operations are read-only in MVP and must not add impersonation, session takeover, hidden bypasses, or cross-tenant write powers
+- `PlatformActor` is frozen as a separate non-tenant actor model for internal operations and must not be merged with `OrganizationActor`
+- Every internal lookup must be privileged-access audited
+- Privileged-access audits are platform-only and are implemented in separate `internal_audit_logs` storage so they cannot appear in tenant audit screens
+- Internal operations must use dedicated read-only internal repositories and bounded minimal search/list projections
+- Internal operations must remain inside explicit `/internal/*` endpoint boundaries with no wildcard entity endpoints, no GraphQL/query-DSL surface, and no arbitrary include/expand behavior
 - Invite-based team onboarding has been withdrawn from MVP
 - `DELETE /memberships/{membership_id}` is excluded from MVP; membership access changes use deactivation
 - Direct employee work-account provisioning is implemented for Phase 2.2
@@ -459,5 +643,21 @@
   - payout reads for `owner`, `admin`, `manager`, and `analyst`
   - draft deletion only
   - approval, export, and full-batch reconciliation only
-- Payout management UI and payout adjustment flows remain deferred
+- Payout adjustment flows and the minimum payout management UI are implemented
+- Payout adjustments are append-only correction records that do not mutate approved/exported/reconciled batches
+- Payout adjustments are allowed only after a payout batch leaves draft
+- Batch payout reads now separate immutable original publisher totals from adjustment-derived effective publisher totals
+- Reporting is frozen as read-only projections over immutable business facts and is not a source-of-truth domain
+- Reporting must keep original payout totals, adjustment totals, and effective payout totals separate
+- Reporting time ownership is explicit by domain:
+  - traffic -> `clicked_at`
+  - conversion received/rejected -> `received_at`
+  - conversion finalized/financial -> `finalized_at`
+  - payout operations -> `approved_at` / `exported_at` / `reconciled_at`
+- `event_conversion_rate` is explicitly `finalized_conversion_count / click_count`, may exceed `100%`, and is never artificially capped
+- Phase 8.1 reporting is implemented with live authoritative reads, in-process aggregation, CSV export, and simple read-only reporting tables
+- Report export jobs, export status entities, asynchronous exports, and queued exports do not exist in MVP
+- Phase 8.2 is implemented as UI and query-model refinement on top of the existing report tables
+- Report JSON responses are paginated and expose explicit filter, sorting, and pagination metadata
+- Direct CSV downloads use the active filters and sorting but intentionally bypass pagination to return the full filtered result set
 - Public business entities use entity-prefixed opaque immutable IDs at the API boundary; tracking tokens remain a separate routing-identity class

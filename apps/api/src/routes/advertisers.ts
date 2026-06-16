@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
+import type { BillingService } from '../modules/billing/billing-service.js';
 import type { MembershipService } from '../modules/memberships/membership-service.js';
 import type { AdvertiserService } from '../modules/advertisers/advertiser-service.js';
 import { parseBody } from '../platform/http/validation.js';
 import { requireAuthenticatedActor } from '../platform/http/authenticated-session.js';
+import { requireOrganizationWriteEntitlement } from '../platform/http/organization-write-gate.js';
 import {
   createAdvertiserSchema,
   listAdvertisersQuerySchema,
@@ -13,6 +15,7 @@ import {
 
 type AdvertisersRouterDependencies = {
   authService: AuthService;
+  billingService: BillingService;
   membershipService: MembershipService;
   advertiserService: AdvertiserService;
   config: RuntimeConfig;
@@ -20,6 +23,7 @@ type AdvertisersRouterDependencies = {
 
 export function createAdvertisersRouter({
   authService,
+  billingService,
   membershipService,
   advertiserService,
   config
@@ -30,6 +34,7 @@ export function createAdvertisersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(createAdvertiserSchema, request.body);
       const result = await advertiserService.createAdvertiser(organizationActor, {
         name: body.name,
@@ -77,6 +82,7 @@ export function createAdvertisersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updateAdvertiserSchema, request.body);
       const result = await advertiserService.updateAdvertiser(organizationActor, request.params.advertiserId, {
         name: body.name,
@@ -96,6 +102,7 @@ export function createAdvertisersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await advertiserService.archiveAdvertiser(
         organizationActor,
         request.params.advertiserId
@@ -111,6 +118,7 @@ export function createAdvertisersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await advertiserService.restoreAdvertiser(
         organizationActor,
         request.params.advertiserId

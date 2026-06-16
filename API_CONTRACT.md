@@ -87,6 +87,49 @@
   - `POST /payout-batches/{batch_id}/reconcile`
   - `GET /payouts`
   - `GET /payouts/{payout_id}`
+  - `POST /payout-adjustments`
+  - `GET /payout-adjustments`
+  - `GET /payout-adjustments/{adjustment_id}`
+- Phase 8 reporting implemented through Phase 8.2:
+  - `GET /reports/traffic`
+  - `GET /reports/conversions`
+  - `GET /reports/financial`
+  - `GET /reports/payout-batches`
+- Phase 9.1 and 9.2 billing implemented:
+  - `GET /billing/subscription`
+  - `PATCH /billing/subscription`
+  - `GET /billing/plans`
+  - `GET /billing/entitlements`
+  - `GET /billing/usage`
+- Phase 10.1 audit reads implemented:
+  - `GET /audit-logs`
+  - `GET /audit-logs/{audit_log_id}`
+- Phase 10.2 security hardening implemented:
+  - configurable rate limiting on public ingest and public auth challenge routes
+  - repeated failed-login throttling
+  - password-reset request throttling
+  - trusted-origin CSRF validation on authenticated browser mutation routes
+- Phase 11.1 internal operations implemented:
+  - `GET /internal/search`
+  - `GET /internal/organizations`
+  - `GET /internal/users`
+  - `GET /internal/organizations/{org_id}`
+  - `GET /internal/users/{user_id}`
+  - `GET /internal/memberships/{membership_id}`
+  - `GET /internal/publishers/{publisher_id}`
+  - `GET /internal/advertisers/{advertiser_id}`
+  - `GET /internal/offers/{offer_id}`
+  - `GET /internal/offer-assignments/{assignment_id}`
+  - `GET /internal/clicks/{click_id}`
+  - `GET /internal/conversions/{conversion_id}`
+  - `GET /internal/payouts/{payout_id}`
+  - `GET /internal/payout-batches/{batch_id}`
+  - `GET /internal/payout-adjustments/{adjustment_id}`
+  - `GET /internal/subscriptions/{subscription_id}`
+  - `PlatformActor` is separate from `OrganizationActor`
+  - privileged-access audits are platform-only and never tenant-visible
+  - internal operations must use dedicated internal read repositories and bounded minimal projections
+  - internal operations must remain inside explicit `/internal/*` endpoints with bounded endpoint-specific response shapes only
 - Operational endpoints implemented:
   - `GET /health`
   - `GET /ready`
@@ -109,6 +152,35 @@
   - `https://track.meridian.rovminds.com`
 - Hostnames are deployment entrypoints only and do not change tenant authorization rules
 - All write endpoints require validation, authorization, and tenant ownership checks
+- Meridian MVP monetary values use one platform currency only:
+  - `USD`
+  - API transport exposes money as decimal strings
+  - no organization-level currency, multi-currency reporting, or FX conversion exists in MVP
+- Configurable HTTP `429` rate limiting applies to:
+  - `GET /t/{tracking_token}`
+  - `POST /conversions/ingest`
+  - `GET /gpixel`
+  - `GET /goal`
+  - `POST /auth/signup`
+  - `POST /auth/login`
+  - `POST /auth/password-reset/request`
+  - `POST /auth/password-reset/reset`
+- Authenticated browser mutation routes require trusted-origin CSRF validation:
+  - allowed request origins must match the configured browser-origin allowlist
+  - `Origin` is authoritative when present
+  - `Referer` origin is accepted only when `Origin` is absent
+  - safe methods remain exempt:
+    - `GET`
+    - `HEAD`
+    - `OPTIONS`
+  - additional exemptions:
+    - `GET /health`
+    - `GET /ready`
+    - `GET /t/{tracking_token}`
+    - `POST /conversions/ingest`
+    - `GET /gpixel`
+    - `GET /goal`
+    - public auth challenge routes
 - Error shape, pagination, sorting, and filtering must stay consistent across modules
 - Public tracking redirects use assignment-owned trusted redirect configuration only
 
@@ -145,7 +217,14 @@
   - `admin`: allowed
   - all other org roles: denied
 - Billing mutation baseline:
-  - `Platform Admin` only until customer-facing billing workflow exists
+  - manual billing mutation endpoints are `Platform Admin` only until customer-facing billing workflow exists
+- Internal operations baseline:
+  - `Platform Admin`: allowed
+  - `owner`: denied
+  - `admin`: denied
+  - `manager`: denied
+  - `analyst`: denied
+  - `viewer`: denied
 - Audit log visibility baseline:
   - `owner`: allowed
   - `admin`: allowed
@@ -183,6 +262,8 @@
   - `user.created_at`
   - `challenge.purpose`
   - `challenge.expires_at`
+- Failure notes:
+  - may return HTTP `429` when auth-route rate limits are exceeded
 - Status: implemented
 
 ### `POST /auth/verify-email`
@@ -213,6 +294,9 @@
   - `session.current`
 - Side effects:
   - sets session cookie
+- Failure notes:
+  - may return HTTP `429` for auth-route rate limiting
+  - may return HTTP `429` for repeated failed-login throttling
 - Status: implemented
 
 ### `GET /auth/session`
@@ -235,6 +319,8 @@
   - no body
 - Side effects:
   - clears session cookie
+- Failure notes:
+  - authenticated browser mutation requests require trusted-origin CSRF validation
 - Status: implemented
 
 ### `POST /auth/password-reset/request`
@@ -244,6 +330,9 @@
   - `email`: string
 - Response contract:
   - `accepted`
+- Failure notes:
+  - may return HTTP `429` for auth-route rate limiting
+  - may return HTTP `429` for repeated password-reset request throttling
 - Status: implemented
 
 ### `POST /auth/password-reset/reset`
@@ -257,6 +346,8 @@
   - `user.email`
   - `user.email_verified`
   - `user.created_at`
+- Failure notes:
+  - may return HTTP `429` when auth-route rate limits are exceeded
 - Status: implemented
 
 ### Organizations
@@ -286,6 +377,10 @@
 - Side effects:
   - creates owner membership for the authenticated user
   - sets the new organization as the active organization for the current session
+  - performs the system-owned initial subscription bootstrap for the new organization
+    - creates exactly one current subscription
+    - assigns the platform bootstrap plan
+    - initializes the organization's first approved trial window
 - Status: implemented
 
 ### `GET /organizations`
@@ -1770,7 +1865,9 @@
 - `POST /payout-batches/{batch_id}/reconcile`
 - `GET /payouts`
 - `GET /payouts/{payout_id}`
-- `POST /payouts/{payout_id}/adjust`
+- `POST /payout-adjustments`
+- `GET /payout-adjustments`
+- `GET /payout-adjustments/{adjustment_id}`
 
 ## Payout Architecture Freeze
 
@@ -1781,6 +1878,10 @@
 - Rejected conversions are ineligible for payout rows
 - Non-finalized conversions are ineligible for payout rows
 - Once persisted, payout rows are immutable financial history
+- Payout adjustments are append-only correction rows that reference one payout row
+- Payout adjustments never mutate historical payout rows or historical payout batches
+- Payout adjustments are allowed only for payout rows in `approved`, `exported`, or `reconciled` batches
+- Payout rows in `draft` batches reject adjustments so draft batch deletion cannot indirectly delete adjustment history
 
 ### Payout batch lifecycle
 
@@ -1890,36 +1991,50 @@
   - approval: allowed
   - export: allowed
   - reconciliation: allowed
+  - payout adjustment creation: allowed
 - `admin`
   - payout reads: allowed
   - batch creation: allowed
   - approval: allowed
   - export: allowed
   - reconciliation: allowed
+  - payout adjustment creation: allowed
 - `manager`
   - payout reads: allowed
   - batch creation: denied
   - approval: denied
   - export: denied
   - reconciliation: denied
+  - payout adjustment creation: denied
 - `analyst`
   - payout reads: allowed
   - batch creation: denied
   - approval: denied
   - export: denied
   - reconciliation: denied
+  - payout adjustment creation: denied
 - `viewer`
   - payout reads: denied
   - batch creation: denied
   - approval: denied
   - export: denied
   - reconciliation: denied
+  - payout adjustment creation: denied
 
 ### Historical immutability
 
 - Meridian MVP preserves payout rows permanently once a batch is approved
 - Meridian MVP does not overwrite payout rows
 - Future correction paths must use deletion of unapproved draft batches or later adjustment mechanisms rather than row mutation
+- Payout adjustments are append-only correction records and do not mutate historical payout rows or historical payout batches
+- One payout row may have many adjustments
+- Every adjustment belongs to exactly one payout row
+- Adjustments do not reopen conversion attribution
+- Adjustments do not change the Phase 7.1 uniqueness boundary on `payouts.conversion_id`
+- Adjustment records themselves are immutable and cannot be updated or deleted in MVP
+- Batch read models must expose:
+  - immutable `original_publisher_total`
+  - derived `effective_publisher_total`
 
 ### Audit requirements
 
@@ -1929,7 +2044,8 @@
   - batch approval
   - batch export
   - batch reconciliation
-  - manual payout adjustments when implemented
+  - manual payout adjustments
+  - failed payout-adjustment attempts, including business-rule failures, schema-invalid requests, and RBAC denials
   - any operation affecting persisted payout history
 
 ## Payout Endpoint Contracts
@@ -1988,7 +2104,8 @@
   - `batch.status`
   - `batch.payout_count`
   - `batch.advertiser_payout_total`
-  - `batch.publisher_payout_total`
+  - `batch.original_publisher_total`
+  - `batch.effective_publisher_total`
   - `batch.created_at`
   - `batch.approved_at`
   - `batch.exported_at`
@@ -2012,6 +2129,9 @@
     - `publisher_tier`
     - `publisher_tier_percent`
     - `assignment_override_amount`
+    - `effective_publisher_payout`
+    - `original_publisher_payout`
+    - `adjustments[]`
 - Status: implemented
 
 ### `GET /payout-batches`
@@ -2029,7 +2149,8 @@
   - `batches[].status`
   - `batches[].payout_count`
   - `batches[].advertiser_payout_total`
-  - `batches[].publisher_payout_total`
+  - `batches[].original_publisher_total`
+  - `batches[].effective_publisher_total`
   - `batches[].created_at`
   - `batches[].approved_at`
   - `batches[].exported_at`
@@ -2064,10 +2185,13 @@
     - `finalized_at`
     - `advertiser_payout`
     - `publisher_payout`
+    - `effective_publisher_payout`
     - `publisher_payout_source`
     - `publisher_tier`
     - `publisher_tier_percent`
     - `assignment_override_amount`
+    - `original_publisher_payout`
+    - `adjustments[]`
     - `created_at`
 - Status: implemented
 
@@ -2149,6 +2273,7 @@
   - `payouts[].finalized_at`
   - `payouts[].advertiser_payout`
   - `payouts[].publisher_payout`
+  - `payouts[].effective_publisher_payout`
   - `payouts[].created_at`
 - Status: implemented
 
@@ -2165,17 +2290,458 @@
   - `payout.publisher_tier`
   - `payout.publisher_tier_percent`
   - `payout.assignment_override_amount`
+  - `payout.original_publisher_payout`
+  - `payout.effective_publisher_payout`
+  - `payout.adjustments[]`
+  - `payout.adjustments[].id`
+  - `payout.adjustments[].payout_id`
+  - `payout.adjustments[].batch_id`
+  - `payout.adjustments[].conversion_id`
+  - `payout.adjustments[].publisher_id`
+  - `payout.adjustments[].original_publisher_payout`
+  - `payout.adjustments[].adjustment_type`
+  - `payout.adjustments[].adjustment_amount`
+  - `payout.adjustments[].reason`
+  - `payout.adjustments[].created_at`
+  - `payout.adjustments[].created_by_membership_id`
+- Status: implemented
+
+### `POST /payout-adjustments`
+
+- Authentication: `Organization Member`
+- Behavior:
+  - requires an active organization selection on the session
+  - adjustment creation is limited to `owner` and `admin`
+  - adjustments are append-only correction records
+  - payout rows in `draft` batches reject adjustments with a business error
+  - payout rows in `approved`, `exported`, or `reconciled` batches may receive adjustments
+  - adjustments do not mutate the payout row
+  - adjustments do not mutate the payout batch
+  - adjustments do not reopen conversion attribution
+- Request contract:
+  - `payout_id`: string, opaque payout public ID
+  - `adjustment_type`: `positive` or `negative`
+  - `adjustment_amount`: decimal string, positive numeric value
+  - `reason`: string
+- Response contract:
+  - `adjustment`
+  - `adjustment.id`
+  - `adjustment.payout_id`
+  - `adjustment.batch_id`
+  - `adjustment.conversion_id`
+  - `adjustment.publisher_id`
+  - `adjustment.original_publisher_payout`
+  - `adjustment.adjustment_type`
+  - `adjustment.adjustment_amount`
+  - `adjustment.reason`
+  - `adjustment.created_at`
+  - `adjustment.created_by_membership_id`
+  - `payout`
+  - `payout.original_publisher_payout`
+  - `payout.effective_publisher_payout`
+  - `payout.adjustments[]`
+- Status: implemented
+
+### `GET /payout-adjustments`
+
+- Authentication: `Organization Member`
+- Behavior:
+  - requires an active organization selection on the session
+  - read access is allowed to `owner`, `admin`, `manager`, and `analyst`
+  - `viewer` is denied
+- Query contract:
+  - `payout_id`: optional
+  - `batch_id`: optional
+- Response contract:
+  - `adjustments[]`
+  - `adjustments[].id`
+  - `adjustments[].payout_id`
+  - `adjustments[].batch_id`
+  - `adjustments[].conversion_id`
+  - `adjustments[].publisher_id`
+  - `adjustments[].original_publisher_payout`
+  - `adjustments[].adjustment_type`
+  - `adjustments[].adjustment_amount`
+  - `adjustments[].reason`
+  - `adjustments[].created_at`
+  - `adjustments[].created_by_membership_id`
+- Status: implemented
+
+### `GET /payout-adjustments/{adjustment_id}`
+
+- Authentication: `Organization Member`
+- Behavior:
+  - requires an active organization selection on the session
+  - read access is allowed to `owner`, `admin`, `manager`, and `analyst`
+  - `viewer` is denied
+- Response contract:
+  - `adjustment`
+  - `adjustment.id`
+  - `adjustment.payout_id`
+  - `adjustment.batch_id`
+  - `adjustment.conversion_id`
+  - `adjustment.publisher_id`
+  - `adjustment.original_publisher_payout`
+  - `adjustment.adjustment_type`
+  - `adjustment.adjustment_amount`
+  - `adjustment.reason`
+  - `adjustment.created_at`
+  - `adjustment.created_by_membership_id`
 - Status: implemented
 
 ### Reporting
 
-- `GET /reports/summary`
-- `GET /reports/performance`
+- `GET /reports/traffic`
 - `GET /reports/conversions`
-- `GET /reports/payouts`
-- `POST /reports/exports`
-- `GET /reports/exports`
-- `GET /reports/exports/{export_id}`
+- `GET /reports/financial`
+- `GET /reports/payout-batches`
+
+## Reporting Architecture Freeze
+
+- Reporting is read-only
+- Reports derive from immutable business facts
+- Reports never become a source of truth
+- Tracking, conversions, payouts, and adjustments remain authoritative
+- Reports are projections only
+
+### Reporting Time Dimensions
+
+- Traffic reports:
+  - `clicked_at`
+- Conversion reports:
+  - received metrics use `received_at`
+  - finalized metrics use `finalized_at`
+  - rejected metrics use `received_at`
+  - `occurred_at` remains source reference data and is not the default MVP aggregation axis
+- Financial reports:
+  - financial metrics use `finalized_at`
+- Payout-batch reports:
+  - approved-batch metrics use `approved_at`
+  - exported-batch metrics use `exported_at`
+  - reconciled-batch metrics use `reconciled_at`
+
+### Reporting Visibility
+
+- `owner`: allowed
+- `admin`: allowed
+- `manager`: allowed
+- `analyst`: allowed
+- `viewer`: denied
+- All reporting remains organization-scoped
+
+### Minimum MVP Reporting Domains
+
+- Traffic:
+  - `click_count`
+  - `unique_click_count`
+- Conversions:
+  - `received_conversion_count`
+  - `finalized_conversion_count`
+  - `rejected_conversion_count`
+- Financial:
+  - `advertiser_payout_total`
+  - `original_publisher_payout_total`
+  - `positive_adjustment_total`
+  - `negative_adjustment_total`
+  - `effective_publisher_payout_total`
+- Batch:
+  - `approved_batch_count`
+  - `exported_batch_count`
+  - `reconciled_batch_count`
+
+### Adjustment Reporting
+
+- Reports must preserve:
+  - original payout history
+  - adjustment totals
+  - effective payout truth
+- Reports must expose:
+  - `original_publisher_payout_total`
+  - `positive_adjustment_total`
+  - `negative_adjustment_total`
+  - `effective_publisher_payout_total`
+- Effective publisher payout totals are derived as:
+  - original publisher payout total
+  - plus positive adjustment total
+  - minus negative adjustment total
+
+### Aggregation Dimensions
+
+- Minimum time buckets:
+  - `day`
+  - `month`
+- Minimum business dimensions:
+  - `publisher`
+  - `advertiser`
+  - `offer`
+  - `event_type`
+- Minimum payout operational dimension:
+  - `batch`
+- MVP reporting uses fixed projections, not arbitrary multidimensional pivoting
+
+### Derived Metrics
+
+- `event_conversion_rate = finalized_conversion_count / click_count`
+- `event_conversion_rate` may legitimately exceed `100%`
+- `event_conversion_rate` is never artificially capped
+- `earnings_per_click = original_publisher_payout_total / click_count`
+- `effective_earnings_per_click = effective_publisher_payout_total / click_count`
+- Zero-denominator cases return `0`
+- MVP unique clicks are counted as distinct non-null `request_ip_hash` values inside the active reporting bucket and grouping dimension
+
+### Historical Stability
+
+- Tier changes do not retroactively alter historical reports because conversions and payouts use frozen snapshots
+- Advertiser event payout changes do not retroactively alter historical reports because conversions and payouts use frozen snapshots
+- Payout adjustments create new immutable correction facts and may change effective payout reports, but original payout totals remain stable and separately visible
+- Manual conversion reprocessing can affect reporting only while a conversion is still reprocessable
+- Once a conversion belongs to any persisted payout row, reprocessing remains blocked and later corrections must use payout adjustments
+
+### Export Scope
+
+- CSV only in MVP
+- Excel is excluded
+- PDF is excluded
+- Report export jobs do not exist in MVP
+- Report export status entities do not exist in MVP
+- Asynchronous report exports do not exist in MVP
+- Queued report exports do not exist in MVP
+- CSV responses are returned directly from the reporting endpoints
+
+### Performance Strategy
+
+- Phase 8.1 uses live PostgreSQL queries against authoritative tables and immutable snapshots
+- No Redis dependency
+- No OLAP engine
+- No materialized summaries or background aggregation in the minimum MVP implementation
+
+### Audit Interaction
+
+- Reports do not own audit history
+- Audit remains separate
+- Reports consume immutable business facts only
+
+### Golden Data
+
+- Deterministic reporting fixtures must cover:
+  - traffic
+  - conversions
+  - payouts
+  - adjustments
+  - reprocess-blocked scenarios
+
+## Reporting Endpoint Contracts
+
+### Shared query rules
+
+- Authentication: `Organization Member`
+- Read access:
+  - allowed: `owner`, `admin`, `manager`, `analyst`
+  - denied: `viewer`
+- Behavior:
+  - requires an active organization selection on the session
+  - all reporting remains tenant-scoped
+  - `format` may be:
+    - `json` (default)
+    - `csv`
+- CSV behavior:
+  - CSV export is returned directly by the report endpoint
+  - CSV respects the active filter set
+  - CSV respects the active sort field and sort direction
+  - CSV ignores `page` and `page_size`
+  - CSV returns the full filtered result set from the same endpoint
+  - no persisted export job or report-export entity exists in MVP
+  - no async export queue or export-status workflow exists in MVP
+
+### `GET /reports/traffic`
+
+- Authentication: `Organization Member`
+- Query contract:
+  - `start_date`: optional `YYYY-MM-DD`
+  - `end_date`: optional `YYYY-MM-DD`
+  - `bucket`: `day` or `month`
+  - `dimension`: `none`, `publisher`, `advertiser`, or `offer`
+  - `sort_by`: `bucket_start`, `dimension_name`, `click_count`, or `unique_click_count`
+  - `sort_direction`: `asc` or `desc`
+  - `page`: positive integer for `json` responses
+  - `page_size`: positive integer `<= 100` for `json` responses
+  - `format`: `json` or `csv`
+- Response contract (`json`):
+  - `report.bucket`
+  - `report.dimension`
+  - `report.filters.start_date`
+  - `report.filters.end_date`
+  - `report.sorting.sort_by`
+  - `report.sorting.sort_direction`
+  - `report.pagination.page`
+  - `report.pagination.page_size`
+  - `report.pagination.total_rows`
+  - `report.pagination.total_pages`
+  - `report.rows[]`
+  - `report.rows[].bucket_start`
+  - `report.rows[].dimension_id`
+  - `report.rows[].dimension_name`
+  - `report.rows[].click_count`
+  - `report.rows[].unique_click_count`
+- CSV columns:
+  - `bucket_start`
+  - `dimension_id`
+  - `dimension_name`
+  - `click_count`
+  - `unique_click_count`
+- Status: implemented
+
+### `GET /reports/conversions`
+
+- Authentication: `Organization Member`
+- Query contract:
+  - `start_date`: optional `YYYY-MM-DD`
+  - `end_date`: optional `YYYY-MM-DD`
+  - `bucket`: `day` or `month`
+  - `dimension`: `none`, `publisher`, `advertiser`, `offer`, or `event_type`
+  - `sort_by`: `bucket_start`, `dimension_name`, `click_count`, `received_conversion_count`, `finalized_conversion_count`, `rejected_conversion_count`, or `event_conversion_rate`
+  - `sort_direction`: `asc` or `desc`
+  - `page`: positive integer for `json` responses
+  - `page_size`: positive integer `<= 100` for `json` responses
+  - `format`: `json` or `csv`
+- Response contract (`json`):
+  - `report.bucket`
+  - `report.dimension`
+  - `report.filters.start_date`
+  - `report.filters.end_date`
+  - `report.sorting.sort_by`
+  - `report.sorting.sort_direction`
+  - `report.pagination.page`
+  - `report.pagination.page_size`
+  - `report.pagination.total_rows`
+  - `report.pagination.total_pages`
+  - `report.rows[]`
+  - `report.rows[].bucket_start`
+  - `report.rows[].dimension_id`
+  - `report.rows[].dimension_name`
+  - `report.rows[].click_count`
+  - `report.rows[].received_conversion_count`
+  - `report.rows[].finalized_conversion_count`
+  - `report.rows[].rejected_conversion_count`
+  - `report.rows[].event_conversion_rate`
+- Metric formula:
+  - `event_conversion_rate = finalized_conversion_count / click_count`
+  - zero denominator returns `0`
+  - rate may exceed `100%`
+- CSV columns:
+  - `bucket_start`
+  - `dimension_id`
+  - `dimension_name`
+  - `click_count`
+  - `received_conversion_count`
+  - `finalized_conversion_count`
+  - `rejected_conversion_count`
+  - `event_conversion_rate`
+- Status: implemented
+
+### `GET /reports/financial`
+
+- Authentication: `Organization Member`
+- Query contract:
+  - `start_date`: optional `YYYY-MM-DD`
+  - `end_date`: optional `YYYY-MM-DD`
+  - `bucket`: `day` or `month`
+  - `dimension`: `none`, `publisher`, `advertiser`, `offer`, or `event_type`
+  - `sort_by`: `bucket_start`, `dimension_name`, `click_count`, `advertiser_payout_total`, `original_publisher_payout_total`, `positive_adjustment_total`, `negative_adjustment_total`, `effective_publisher_payout_total`, `earnings_per_click`, or `effective_earnings_per_click`
+  - `sort_direction`: `asc` or `desc`
+  - `page`: positive integer for `json` responses
+  - `page_size`: positive integer `<= 100` for `json` responses
+  - `format`: `json` or `csv`
+- Response contract (`json`):
+  - `report.bucket`
+  - `report.dimension`
+  - `report.filters.start_date`
+  - `report.filters.end_date`
+  - `report.sorting.sort_by`
+  - `report.sorting.sort_direction`
+  - `report.pagination.page`
+  - `report.pagination.page_size`
+  - `report.pagination.total_rows`
+  - `report.pagination.total_pages`
+  - `report.rows[]`
+  - `report.rows[].bucket_start`
+  - `report.rows[].dimension_id`
+  - `report.rows[].dimension_name`
+  - `report.rows[].click_count`
+  - `report.rows[].advertiser_payout_total`
+  - `report.rows[].original_publisher_payout_total`
+  - `report.rows[].positive_adjustment_total`
+  - `report.rows[].negative_adjustment_total`
+  - `report.rows[].effective_publisher_payout_total`
+  - `report.rows[].earnings_per_click`
+  - `report.rows[].effective_earnings_per_click`
+- Metric formulas:
+  - `effective_publisher_payout_total = original_publisher_payout_total + positive_adjustment_total - negative_adjustment_total`
+  - `earnings_per_click = original_publisher_payout_total / click_count`
+  - `effective_earnings_per_click = effective_publisher_payout_total / click_count`
+  - zero denominator returns `0`
+- CSV columns:
+  - `bucket_start`
+  - `dimension_id`
+  - `dimension_name`
+  - `click_count`
+  - `advertiser_payout_total`
+  - `original_publisher_payout_total`
+  - `positive_adjustment_total`
+  - `negative_adjustment_total`
+  - `effective_publisher_payout_total`
+  - `earnings_per_click`
+  - `effective_earnings_per_click`
+- Status: implemented
+
+### `GET /reports/payout-batches`
+
+- Authentication: `Organization Member`
+- Query contract:
+  - `start_date`: optional `YYYY-MM-DD`
+  - `end_date`: optional `YYYY-MM-DD`
+  - `bucket`: `day` or `month`
+  - `dimension`: `none` or `batch`
+  - `sort_by`: `bucket_start`, `batch_id`, `batch_status`, `approved_at`, `exported_at`, `reconciled_at`, `approved_batch_count`, `exported_batch_count`, or `reconciled_batch_count`
+  - `sort_direction`: `asc` or `desc`
+  - `page`: positive integer for `json` responses
+  - `page_size`: positive integer `<= 100` for `json` responses
+  - `format`: `json` or `csv`
+- Response contract (`json`):
+  - `report.bucket`
+  - `report.dimension`
+  - `report.filters.start_date`
+  - `report.filters.end_date`
+  - `report.sorting.sort_by`
+  - `report.sorting.sort_direction`
+  - `report.pagination.page`
+  - `report.pagination.page_size`
+  - `report.pagination.total_rows`
+  - `report.pagination.total_pages`
+  - `report.rows[]`
+  - `report.rows[].bucket_start`
+  - `report.rows[].batch_id`
+  - `report.rows[].batch_status`
+  - `report.rows[].approved_at`
+  - `report.rows[].exported_at`
+  - `report.rows[].reconciled_at`
+  - `report.rows[].approved_batch_count`
+  - `report.rows[].exported_batch_count`
+  - `report.rows[].reconciled_batch_count`
+- Behavior:
+  - `dimension=none` returns time-bucketed operational counts
+  - `dimension=batch` returns one row per batch with operational timestamps and indicator counts
+- CSV columns:
+  - `bucket_start`
+  - `batch_id`
+  - `batch_status`
+  - `approved_at`
+  - `exported_at`
+  - `reconciled_at`
+  - `approved_batch_count`
+  - `exported_batch_count`
+  - `reconciled_batch_count`
+- Status: implemented
 
 ### Billing
 
@@ -2185,10 +2751,798 @@
 - `GET /billing/entitlements`
 - `GET /billing/usage`
 
+## Billing Architecture Freeze
+
+- Billing remains organization-scoped
+- Every organization owns exactly one current subscription in steady state
+- A subscription references exactly one plan
+- Plans are platform-owned catalog records shared across organizations
+- Billing remains deliberately simple for MVP:
+  - no invoice engine
+  - no payment-processor implementation
+  - no coupon system
+  - no proration logic
+  - no metered billing
+  - no multi-subscription support
+  - no multi-organization billing hierarchy
+
+### Subscription Model
+
+- Subscription statuses:
+  - `trialing`
+  - `active`
+  - `suspended`
+  - `cancelled`
+  - `expired`
+- Minimum subscription fields:
+  - `id`
+  - `organization_id`
+  - `plan_id`
+  - `status`
+  - `trial_starts_at`
+  - `trial_ends_at`
+  - `current_period_starts_at`
+  - `current_period_ends_at`
+  - `cancelled_at`
+  - `suspended_at`
+  - `expired_at`
+  - `created_at`
+  - `updated_at`
+- Trial behavior:
+  - trial is a subscription state, not a separate entity
+  - at most one trial window per organization in MVP
+  - repeated or stacked trials are excluded
+- Grace-period behavior:
+  - no automatic grace-period entity or workflow exists in MVP
+- Expiry behavior:
+  - expiry removes active entitlements
+  - expiry does not delete tenant data
+  - expiry does not rewrite historical tracking, conversion, payout, adjustment, or reporting facts
+
+### Billing Lifecycle Ownership Boundary
+
+- Meridian distinguishes between:
+  - system-owned lifecycle mutations
+  - `Platform Admin` exception mutations
+- System-owned lifecycle mutations cover:
+  - initial organization bootstrap
+  - future payment-success synchronization
+  - future recurring renewal
+  - future natural cancellation synchronization
+  - future natural expiry
+  - future payment-driven reactivation
+- `Platform Admin` exception mutations cover:
+  - manual overrides
+  - trial grants or extensions
+  - enterprise custom contract handling
+  - support recovery
+  - corruption repair
+- `PATCH /billing/subscription` is the MVP exception surface only
+- Normal lifecycle progression is not modeled as `Platform Admin` activity
+
+### Plan Catalog Model
+
+- Plans are platform-owned
+- Plans use immutable IDs and stable machine codes
+- Plan names are display-only and never identifiers
+- Plan statuses:
+  - `active`
+  - `archived`
+- Archived plans may remain referenced historically but may not be newly assigned
+- Future commercial-term changes must use a new plan record instead of mutating an old referenced plan in place
+
+### Money and Currency Boundary
+
+- Billing and all other Meridian MVP monetary values use one platform currency only:
+  - `USD`
+- No organization-level, advertiser-level, publisher-level, or subscription-level currency override exists in MVP
+- No FX conversion exists in MVP
+- Future plan pricing and future processor pricing must use the same single platform currency unless a later architecture slice explicitly adds multi-currency support
+
+### Entitlements and Usage Boundary
+
+- Entitlements are derived from:
+  - subscription status
+  - assigned plan
+- Entitlements are read-only projections, not billing source-of-truth entities
+- Usage is limited to future organization-scoped entitlement checks
+- Usage is not a pricing engine
+- Traffic, conversion, payout, and adjustment event volumes are not approved as billable usage meters in MVP
+
+### Entitlement Evaluation Freeze
+
+- Entitlements are organization-scoped derived projections
+- Entitlements are not independent customer-managed records
+- The entitlement projection is evaluated from:
+  - current subscription
+  - assigned plan
+  - current time
+- MVP subscription-state evaluation:
+  - `trialing`
+    - active only while `trial_ends_at` is present and has not passed
+    - after the trial window ends, the evaluated blocking reason is `trial_ended`
+  - `active`
+    - active
+  - `suspended`
+    - inactive immediately
+  - `cancelled`
+    - active only while `current_period_ends_at` is present and has not passed
+    - after the current period ends, the evaluated blocking reason is `cancelled`
+  - `expired`
+    - inactive immediately
+- Plan-derived `features` remain a read-only projection only
+- No add-ons, no bundle composition, and no customer-managed entitlement overrides exist in MVP
+
+### Feature-Gating Freeze
+
+- The API is authoritative for entitlement enforcement
+- The UI may show read-only state and disable controls, but it is not an enforcement boundary
+- Phase 9.2 gating applies only to authenticated organization-scoped write endpoints
+- `PATCH /billing/subscription` remains outside organization write-gating because it is the internal `Platform Admin` subscription control and recovery surface
+- Billing inactivity does not delete or hide historical data
+- Historical reads remain available under the existing RBAC matrix for:
+  - tracking
+  - conversions
+  - payouts
+  - payout adjustments
+  - reports
+  - audit logs when those reads are implemented
+- Billing pages remain readable for `owner` and `admin` in all subscription states
+- Public click and conversion ingest surfaces are not newly gated by Phase 9.2 billing enforcement in MVP
+
+### Inactive-Subscription Access Rules
+
+- `trialing` inside the trial window:
+  - normal reads
+  - normal writes
+- `active`:
+  - normal reads
+  - normal writes
+- `suspended`:
+  - read-only application access
+  - authenticated organization writes denied
+- `cancelled` before `current_period_ends_at`:
+  - normal reads
+  - normal writes
+- `cancelled` after `current_period_ends_at`:
+  - read-only application access
+  - authenticated organization writes denied
+- `expired`:
+  - read-only application access
+  - authenticated organization writes denied
+- `trialing` after `trial_ends_at`:
+  - read-only application access
+  - authenticated organization writes denied
+
+### Entitlement Failure Semantics
+
+- Entitlement-denied operations return HTTP `403`
+- Minimum error codes:
+  - `billing_trial_ended`
+  - `billing_subscription_suspended`
+  - `billing_subscription_cancelled`
+  - `billing_subscription_expired`
+  - `billing_feature_not_entitled`
+- Error details should include:
+  - `subscription_status`
+  - evaluated `blocking_reason` where relevant
+
+### Billing RBAC Freeze
+
+- Billing reads:
+  - `owner`: allowed
+  - `admin`: allowed
+  - `manager`: denied
+  - `analyst`: denied
+  - `viewer`: denied
+- Billing mutations in MVP:
+  - organization members: denied
+  - `Platform Admin`: allowed
+- Platform-admin-only actions:
+  - create or assign plans
+  - change plan assignments
+  - activate subscriptions
+  - suspend subscriptions
+  - cancel subscriptions
+  - expire subscriptions
+  - reactivate subscriptions
+  - grant or extend trials
+
+### Historical Audit Expectations
+
+- Audit logging is required for:
+  - subscription state changes
+  - plan assignment changes
+  - trial date changes
+  - suspension, cancellation, reactivation, and expiry actions
+  - plan-catalog changes
+- MVP uses current subscription state plus audit-log preservation
+- No invoice history or billing-ledger engine is introduced in MVP
+- Phase 9.2 entitlement reads do not create audit records
+- Phase 9.2 entitlement-denied writes do not require new durable audit-log rows in MVP
+
+### Future Stripe Boundary
+
+- Stripe remains out of scope for MVP implementation
+- Future Stripe identifiers are external references only
+- Stripe identifiers must never replace Meridian-owned organization, subscription, or plan identifiers
+- Future processor webhooks must synchronize into Meridian-owned subscription state rather than bypassing it
+- Future processor webhooks belong to the system-owned lifecycle path rather than the `Platform Admin` exception path
+- Invoice, payment-intent, coupon, proration, and metered-billing workflows remain excluded from MVP
+
+### `GET /billing/subscription`
+
+- Authentication: `Organization Member`
+- Read access:
+  - allowed: `owner`, `admin`
+  - denied: `manager`, `analyst`, `viewer`
+- Behavior:
+  - requires an active organization selection on the session
+  - pure read only
+  - the current organization subscription is expected to already exist from the system-owned organization bootstrap
+  - if a legacy organization is missing a current subscription, the endpoint returns `subscription = null` and does not write any bootstrap state
+- Response contract:
+  - `subscription`
+  - when present:
+    - `subscription.id`
+    - `subscription.organization_id`
+    - `subscription.plan.id`
+    - `subscription.plan.code`
+    - `subscription.plan.name`
+    - `subscription.plan.description`
+    - `subscription.plan.status`
+    - `subscription.status`
+    - `subscription.trial_starts_at`
+    - `subscription.trial_ends_at`
+    - `subscription.current_period_starts_at`
+    - `subscription.current_period_ends_at`
+    - `subscription.suspended_at`
+    - `subscription.cancelled_at`
+    - `subscription.expired_at`
+    - `subscription.created_at`
+    - `subscription.updated_at`
+- Status: implemented
+
+### `PATCH /billing/subscription`
+
+- Authentication: `Organization Member` plus internal `Platform Admin` workflow only in MVP
+- Organization-member access:
+  - denied for all organization roles in MVP
+- Current `Platform Admin` implementation:
+  - authenticated Meridian user
+  - active organization membership required
+  - actor email must resolve through the configured `PLATFORM_ADMIN_EMAILS` allowlist
+- Behavior:
+  - subscription entitlement write-gating does not apply to this route
+  - this route remains the internal recovery and control surface for suspended, cancelled, and expired organizations
+- Mutation scope:
+  - assign or change plan
+  - activate
+  - suspend
+  - cancel
+  - expire
+  - reactivate
+  - grant or extend trial
+- Request contract:
+  - `plan_id`: optional immutable public plan identifier
+  - `status`: optional `trialing`, `active`, `suspended`, `cancelled`, or `expired`
+  - `trial_starts_at`: optional ISO timestamp or `null`
+  - `trial_ends_at`: optional ISO timestamp or `null`
+  - `current_period_starts_at`: optional ISO timestamp or `null`
+  - `current_period_ends_at`: optional ISO timestamp or `null`
+  - `suspended_at`: optional ISO timestamp or `null`
+  - `cancelled_at`: optional ISO timestamp or `null`
+  - `expired_at`: optional ISO timestamp or `null`
+- Validation rules:
+  - at least one field is required
+  - archived plans may not be newly assigned
+  - trial windows require both `trial_starts_at` and `trial_ends_at` when status is `trialing`
+  - trial start must be less than or equal to trial end
+  - current-period start must be less than or equal to current-period end
+  - allowed lifecycle transitions follow the approved Phase 9.1 subscription lifecycle
+- Response contract:
+  - same as `GET /billing/subscription`
+- Status: implemented
+
+### `GET /billing/plans`
+
+- Authentication: `Organization Member`
+- Read access:
+  - allowed: `owner`, `admin`
+  - denied: `manager`, `analyst`, `viewer`
+- Response contract:
+  - `plans[]`
+  - `plans[].id`
+  - `plans[].code`
+  - `plans[].name`
+  - `plans[].description`
+  - `plans[].status`
+  - `plans[].created_at`
+  - `plans[].updated_at`
+- Behavior:
+  - returns the read-only shared platform plan catalog
+  - includes both `active` and `archived` plans for historical display
+- Status: implemented
+
+### `GET /billing/entitlements`
+
+- Authentication: `Organization Member`
+- Read access:
+  - allowed: `owner`, `admin`
+  - denied: `manager`, `analyst`, `viewer`
+- Response contract:
+  - `entitlements.organization_id`
+  - `entitlements.subscription_id`
+    - immutable public subscription ID when present
+    - `null` for legacy missing-subscription reads
+  - `entitlements.plan`
+    - plan summary when present
+    - `null` for legacy missing-subscription reads
+  - `entitlements.subscription_status`
+    - `trialing`
+    - `active`
+    - `suspended`
+    - `cancelled`
+    - `expired`
+    - `null` for legacy missing-subscription reads
+  - `entitlements.access_active`
+  - `entitlements.blocking_reason`
+    - `no_subscription`
+    - `trial_ended`
+    - `suspended`
+    - `cancelled`
+    - `expired`
+    - `null`
+  - `entitlements.derived_at`
+  - `entitlements.features`
+- Behavior:
+  - effective entitlements are derived only from the current subscription status plus assigned plan
+  - `features` is an empty read-only placeholder in MVP
+- Phase 9.2 implementation note:
+  - the same evaluated entitlement state becomes the server-side source for authenticated organization write gating
+- Status: implemented as the authoritative entitlement read model for Phase 9.2 write gating
+
+### `GET /billing/usage`
+
+- Authentication: `Organization Member`
+- Read access:
+  - allowed: `owner`, `admin`
+  - denied: `manager`, `analyst`, `viewer`
+- Response contract:
+  - `usage.organization_id`
+  - `usage.subscription_id`
+    - immutable public subscription ID when present
+    - `null` for legacy missing-subscription reads
+  - `usage.plan_id`
+    - immutable public plan ID when present
+    - `null` for legacy missing-subscription reads
+  - `usage.metered_billing_enabled`
+  - `usage.measured_at`
+  - `usage.items`
+- Behavior:
+  - organization-scoped usage placeholder only
+  - not a metered billing or invoice read model
+  - `metered_billing_enabled` is `false` in MVP
+  - `items` is an empty list in MVP
+- Phase 9.2 usage note:
+  - usage remains informational only
+  - it is not a pricing engine
+  - it is not a source of billable event meters
+- Status: implemented as an informational organization-scoped usage read model in Phase 9.2
+
 ### Audit
 
 - `GET /audit-logs`
 - `GET /audit-logs/{audit_log_id}`
+
+## Audit Endpoint Contracts
+
+### Audit Model Freeze
+
+- Audit logs are append-only immutable records
+- Audit read APIs are read-only projections over stored audit facts
+- Audit records are never updated
+- Audit records are never deleted
+- No restore or replay flow exists in the audit module
+- Tenant isolation remains organization-scoped
+
+### `GET /audit-logs`
+
+- Authentication: `Organization Member`
+- Read access:
+  - allowed: `owner`, `admin`
+  - denied: `manager`, `analyst`, `viewer`
+- Query contract:
+  - `action`: optional exact filter
+  - `entity_type`: optional exact filter
+  - `actor_user_id`: optional exact filter
+  - `actor_membership_id`: optional exact filter
+  - `start_date`: optional `YYYY-MM-DD`
+  - `end_date`: optional `YYYY-MM-DD`
+  - `sort_by`: `created_at`, `action`, `entity_type`, or `entity_id`
+  - `sort_direction`: `asc` or `desc`
+  - `page`: positive integer
+  - `page_size`: positive integer `<= 100`
+- Response contract:
+  - `audit_logs[]`
+  - `audit_logs[].audit_log_id`
+  - `audit_logs[].action`
+  - `audit_logs[].entity_type`
+  - `audit_logs[].entity_id`
+  - `audit_logs[].actor_user_id`
+  - `audit_logs[].actor_membership_id`
+  - `audit_logs[].organization_id`
+  - `audit_logs[].before_state`
+  - `audit_logs[].after_state`
+  - `audit_logs[].metadata`
+  - `audit_logs[].created_at`
+  - `filters.action`
+  - `filters.entity_type`
+  - `filters.actor_user_id`
+  - `filters.actor_membership_id`
+  - `filters.start_date`
+  - `filters.end_date`
+  - `sorting.sort_by`
+  - `sorting.sort_direction`
+  - `pagination.page`
+  - `pagination.page_size`
+  - `pagination.total_rows`
+  - `pagination.total_pages`
+- Behavior:
+  - filters and pagination are organization-scoped only
+  - `before_state`, `after_state`, and `metadata` are derived from immutable stored audit `details`
+  - no audit mutation surface exists alongside this list
+- Status: implemented
+
+### Internal Operations
+
+- `GET /internal/search`
+- `GET /internal/organizations`
+- `GET /internal/organizations/{org_id}`
+- `GET /internal/users`
+- `GET /internal/users/{user_id}`
+- `GET /internal/memberships/{membership_id}`
+- `GET /internal/publishers/{publisher_id}`
+- `GET /internal/advertisers/{advertiser_id}`
+- `GET /internal/offers/{offer_id}`
+- `GET /internal/offer-assignments/{assignment_id}`
+- `GET /internal/clicks/{click_id}`
+- `GET /internal/conversions/{conversion_id}`
+- `GET /internal/payouts/{payout_id}`
+- `GET /internal/payout-batches/{batch_id}`
+- `GET /internal/payout-adjustments/{adjustment_id}`
+- `GET /internal/subscriptions/{subscription_id}`
+
+## Internal Operations Contract Freeze
+
+### Internal Operations Model
+
+- Authentication: `Platform Admin`
+- Actor model:
+  - internal operations use `PlatformActor`
+  - `PlatformActor` is separate from `OrganizationActor`
+  - `PlatformActor` is not organization-scoped
+  - `PlatformActor` does not require `active_organization_id`
+  - `PlatformActor` does not inherit membership permissions
+  - `PlatformActor` and `OrganizationActor` must never be merged
+- Ownership model:
+  - Meridian-owned internal support capability
+  - cross-tenant by design
+  - not tenant-owned
+- Behavior:
+  - read-only only
+  - no mutation endpoints
+  - no impersonation endpoints
+  - no login-as-user endpoints
+  - no session takeover endpoints
+  - no bypass-token endpoints
+  - no bulk-action endpoints
+  - no fake tenant context
+  - no widening of tenant services
+  - no hidden authorization bypasses
+- Relationship to existing billing recovery path:
+  - `PATCH /billing/subscription` remains separate from the internal operations actor model
+  - the existing billing recovery surface does not become a general cross-tenant actor pattern
+
+### Lookup and Search Boundary
+
+- Exact lookup authority is immutable public ID
+- Global search is a read-only discovery surface only
+- Search results must resolve to immutable public IDs and entity types
+- Names, emails, and other human-readable fields may be used for discovery only and never as authority identifiers
+- Cross-tenant search is an approved exception to the normal organization-scoped search rule
+- Exact public-ID lookup remains authoritative
+- Internal search result projections are intentionally minimal:
+  - `entity_type`
+  - `public_id`
+  - display label
+  - optional summary metadata
+- Approved collection surfaces remain:
+  - organizations
+  - users
+- All other supported domains remain exact-detail lookup only
+- Sorting must be bounded and allowlist-based
+- Filtering must be bounded and allowlist-based
+- Page size must be bounded
+- Large export workflows are forbidden
+- Analytics behavior is forbidden
+- Bulk actions are forbidden
+- Internal operations must not become a hidden admin product
+
+### Supported Internal Domains
+
+- organizations
+- users
+- memberships
+- publishers
+- advertisers
+- offers
+- offer assignments
+- clicks
+- conversions
+- payouts
+- payout batches
+- payout adjustments
+- subscriptions
+
+### Internal Repository and Projection Boundary
+
+- Internal operations must use dedicated internal repositories and projections
+- Tenant repositories remain organization-scoped
+- Tenant services remain organization-scoped
+- Synthetic `OrganizationActor` instances are forbidden
+- `ignoreTenant` flags are forbidden
+- `bypassTenant` flags are forbidden
+- Internal repositories are read-only
+- Internal repositories must expose only approved projections
+- Secret-bearing fields are forbidden from internal projections, including:
+  - `password_hash`
+  - auth challenge tokens
+  - password reset tokens
+  - verification tokens
+  - session secrets
+
+### Internal Endpoint Namespace and Response Boundary
+
+- Internal operations must remain inside the explicit `/internal/*` endpoint namespace
+- Approved internal operations are limited to the endpoint responsibilities already frozen in this file
+- Generic entity dispatch endpoints are forbidden
+- Wildcard entity endpoints are forbidden
+- GraphQL surfaces are forbidden
+- Query-DSL surfaces are forbidden
+- Export endpoints are forbidden
+- Bulk-action endpoints are forbidden
+- Internal operations must not become a generic admin framework
+- Internal responses must use bounded, endpoint-specific read models
+- Exact-detail endpoints return one approved detail projection for one immutable public ID
+- Collection endpoints return bounded summary rows only
+- Global search returns minimal discovery references only
+- Response shapes must not expose raw database rows
+- Response shapes must not expose secret-bearing fields
+- Arbitrary include/expand behavior is forbidden
+- Arbitrary relation traversal is forbidden
+
+### `GET /internal/search`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - read-only global support discovery across approved internal domains
+  - returns entity references bound to immutable public IDs
+- Query contract:
+  - `q`: string, required, minimum 2 characters
+  - `entity_type`: optional `all`, `organization`, `user`, `membership`, `publisher`, `advertiser`, `offer`, `offer_assignment`, `click`, `conversion`, `payout`, `payout_batch`, `payout_adjustment`, or `subscription`
+  - `sort_by`: optional `display_label`, `entity_type`, or `public_id`
+  - `sort_direction`: optional `asc` or `desc`
+  - `page`: optional positive integer
+  - `page_size`: optional positive integer `<= 25`
+- Response boundary:
+  - `results[]`
+  - `results[].entity_type`
+  - `results[].public_id`
+  - `results[].display_label`
+  - optional `results[].summary`
+  - `filters.q`
+  - `filters.entity_type`
+  - `sorting.sort_by`
+  - `sorting.sort_direction`
+  - `pagination.page`
+  - `pagination.page_size`
+  - `pagination.total_rows`
+  - `pagination.total_pages`
+- Status: implemented
+
+### `GET /internal/organizations`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - support-oriented organization list view
+- Query contract:
+  - `q`: optional string
+  - `sort_by`: optional `name` or `created_at`
+  - `sort_direction`: optional `asc` or `desc`
+  - `page`: optional positive integer
+  - `page_size`: optional positive integer `<= 25`
+- Response boundary:
+  - bounded paginated summary rows only
+  - `organizations[]`
+  - `organizations[].organization_id`
+  - `organizations[].name`
+  - `organizations[].created_at`
+  - `organizations[].updated_at`
+  - `filters.q`
+  - `sorting.sort_by`
+  - `sorting.sort_direction`
+  - `pagination.page`
+  - `pagination.page_size`
+  - `pagination.total_rows`
+  - `pagination.total_pages`
+- Status: implemented
+
+### `GET /internal/organizations/{org_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact organization detail by public ID
+- Status: implemented
+
+### `GET /internal/users`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - support-oriented user list view
+- Query contract:
+  - `q`: optional string
+  - `sort_by`: optional `email` or `created_at`
+  - `sort_direction`: optional `asc` or `desc`
+  - `page`: optional positive integer
+  - `page_size`: optional positive integer `<= 25`
+- Response boundary:
+  - bounded paginated summary rows only
+  - `users[]`
+  - `users[].user_id`
+  - `users[].email`
+  - `users[].email_verified`
+  - `users[].created_at`
+  - `users[].updated_at`
+  - `filters.q`
+  - `sorting.sort_by`
+  - `sorting.sort_direction`
+  - `pagination.page`
+  - `pagination.page_size`
+  - `pagination.total_rows`
+  - `pagination.total_pages`
+- Status: implemented
+
+### `GET /internal/users/{user_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact user detail by public ID
+- Status: implemented
+
+### `GET /internal/memberships/{membership_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact membership detail by public ID
+- Status: implemented
+
+### `GET /internal/publishers/{publisher_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact publisher detail by public ID
+- Status: implemented
+
+### `GET /internal/advertisers/{advertiser_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact advertiser detail by public ID
+- Status: implemented
+
+### `GET /internal/offers/{offer_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact offer detail by public ID
+- Status: implemented
+
+### `GET /internal/offer-assignments/{assignment_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact offer-assignment detail by public ID
+- Status: implemented
+
+### `GET /internal/clicks/{click_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact click detail by public ID
+- Status: implemented
+
+### `GET /internal/conversions/{conversion_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact conversion detail by public ID
+- Status: implemented
+
+### `GET /internal/payouts/{payout_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact payout detail by public ID
+- Status: implemented
+
+### `GET /internal/payout-batches/{batch_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact payout-batch detail by public ID
+- Status: implemented
+
+### `GET /internal/payout-adjustments/{adjustment_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact payout-adjustment detail by public ID
+- Status: implemented
+
+### `GET /internal/subscriptions/{subscription_id}`
+
+- Authentication: `Platform Admin`
+- Responsibility:
+  - exact subscription detail by public ID
+- Status: implemented
+
+### Privileged-Access Audit Requirement
+
+- Every internal lookup must create an append-only privileged-access audit record
+- Privileged-access audits are platform-owned
+- Privileged-access audits are never tenant-visible
+- Owner/admin audit screens must not expose privileged-access records
+- Privileged-access audits may use separate storage or explicit visibility boundaries, but they must remain platform-only
+- Minimum audit contents:
+  - platform actor
+  - target entity type
+  - target entity id
+  - timestamp
+  - request metadata
+- Required outcomes:
+  - `success`
+  - `not_found`
+  - `empty_result`
+  - `denied_access`
+- Additional metadata:
+  - `result_count` where applicable
+  - `outcome`
+- Collection and global-search lookups must also be audited
+- For collection and search views, the internal audit record uses `target_entity_id = "*"` and preserves query inputs in audit metadata
+
+### `GET /audit-logs/{audit_log_id}`
+
+- Authentication: `Organization Member`
+- Read access:
+  - allowed: `owner`, `admin`
+  - denied: `manager`, `analyst`, `viewer`
+- Response contract:
+  - `audit_log.audit_log_id`
+  - `audit_log.action`
+  - `audit_log.entity_type`
+  - `audit_log.entity_id`
+  - `audit_log.actor_user_id`
+  - `audit_log.actor_membership_id`
+  - `audit_log.organization_id`
+  - `audit_log.before_state`
+  - `audit_log.after_state`
+  - `audit_log.metadata`
+  - `audit_log.created_at`
+- Behavior:
+  - record must belong to the active organization
+  - cross-tenant detail lookups return `404`
+- Status: implemented
 
 ### Operations
 
@@ -2217,7 +3571,7 @@
 
 - Pagination uses cursor-based pagination for large collections
 - Sorting is allowlist-based and stable
-- Search is organization scoped
+- Search is organization scoped by default; approved `/internal/*` search is the only cross-tenant exception in MVP
 - Validation order:
   - authentication
   - request shape
@@ -2246,6 +3600,10 @@
 - `password_setup.token` from `POST /memberships/provision-user` is sensitive operational output and must be treated like a one-time password-reset token
 - Offer and offer-assignment reads are organization-scoped for all five MVP roles
 - Assignment tracking links are implemented as opaque `/t/{tracking_token}` paths and now back the public click-ingest boundary
+- Audit reads are implemented as immutable list/detail projections only; audit write coverage now includes the sensitive advertiser, publisher, offer, offer-assignment, payout, payout-adjustment, conversion-reprocess, and billing actions approved through Phase 10.1
+- Phase 10.2 security hardening preserves all existing business response shapes and adds only:
+  - HTTP `429` rate-limit or throttling failures on the approved public/auth routes
+  - HTTP `403` trusted-origin CSRF failures on authenticated browser mutation routes
 - Public business entities use entity-prefixed opaque immutable IDs at the API boundary; tracking tokens remain a separate public-routing identifier class
 - Public click ingest is implemented and creates immutable `clk_*` tracking facts
 - Public tracking redirects use assignment-owned `redirect_url` only and never trust caller-supplied business identifiers

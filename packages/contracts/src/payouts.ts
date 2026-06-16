@@ -1,3 +1,4 @@
+import type { PayoutAdjustment } from './payout-adjustments.js';
 import type { PublisherPayoutSource } from './conversions.js';
 import type { ConversionSourceSurface } from './conversions.js';
 
@@ -67,14 +68,17 @@ export type PayoutSummary = {
   finalized_at: string;
   advertiser_payout: string;
   publisher_payout: string;
+  effective_publisher_payout: string;
   created_at: string;
 };
 
 export type PayoutDetail = PayoutSummary & {
+  original_publisher_payout: string;
   publisher_payout_source: PublisherPayoutSource;
   publisher_tier: 'tier_1' | 'tier_2' | 'tier_3' | 'tier_4';
   publisher_tier_percent: number;
   assignment_override_amount: string | null;
+  adjustments: PayoutAdjustment[];
 };
 
 export type PayoutBatchSummary = {
@@ -82,7 +86,8 @@ export type PayoutBatchSummary = {
   status: PayoutBatchStatus;
   payout_count: number;
   advertiser_payout_total: string;
-  publisher_payout_total: string;
+  original_publisher_total: string;
+  effective_publisher_total: string;
   created_at: string;
   approved_at: string | null;
   exported_at: string | null;

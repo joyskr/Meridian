@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createAuthTestContext } from '../helpers/auth-test-context.mjs';
+import { createBrowserAgent } from '../helpers/membership-scenarios.mjs';
 
 const context = await createAuthTestContext();
 
@@ -25,7 +26,7 @@ try {
   assert.equal(verifyResponse.status, 200);
   assert.equal(verifyResponse.body.user.email_verified, true);
 
-  const agent = request.agent(context.app);
+  const agent = createBrowserAgent(context);
   const loginResponse = await agent.post('/auth/login').send({
     email: 'agency@example.com',
     password: 'Password123!'

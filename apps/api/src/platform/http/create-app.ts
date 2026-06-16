@@ -1,33 +1,43 @@
 import express from 'express';
 import type { AppRuntime } from '../../app-runtime.js';
 import { createAdvertisersRouter } from '../../routes/advertisers.js';
+import { createAuditsRouter } from '../../routes/audits.js';
 import { createAuthRouter } from '../../routes/auth.js';
+import { createBillingRouter } from '../../routes/billing.js';
 import { createConversionsRouter } from '../../routes/conversions.js';
+import { createInternalRouter } from '../../routes/internal.js';
 import { createMembershipsRouter } from '../../routes/memberships.js';
 import { createOfferAssignmentsRouter } from '../../routes/offer-assignments.js';
 import { createOffersRouter } from '../../routes/offers.js';
 import { createOrganizationsRouter } from '../../routes/organizations.js';
+import { createPayoutAdjustmentsRouter } from '../../routes/payout-adjustments.js';
 import { createPayoutsRouter } from '../../routes/payouts.js';
 import { createPublishersRouter } from '../../routes/publishers.js';
+import { createReportsRouter } from '../../routes/reports.js';
 import { createTrackingRouter } from '../../routes/tracking.js';
 import { createCorsMiddleware } from './cors.js';
 import { healthRouter } from '../../routes/health.js';
 import { notFoundHandler } from './not-found.js';
 import { requestContextMiddleware } from './request-context.js';
 import { errorHandler } from './error-handler.js';
+import { createSecurityMiddleware } from './security-middleware.js';
 
 export function createApp(
   runtime: Pick<
     AppRuntime,
     | 'authService'
     | 'advertiserService'
+    | 'auditService'
+    | 'billingService'
     | 'conversionService'
+    | 'internalService'
     | 'membershipService'
     | 'offerAssignmentService'
     | 'offerService'
     | 'organizationService'
     | 'payoutService'
     | 'publisherService'
+    | 'reportService'
     | 'trackingService'
     | 'config'
   >
@@ -38,16 +48,22 @@ export function createApp(
   app.use(createCorsMiddleware(runtime.config));
   app.use(express.json());
   app.use(requestContextMiddleware);
+  app.use(createSecurityMiddleware(runtime.config));
   app.use(healthRouter);
   app.use(createAuthRouter(runtime));
   app.use(createAdvertisersRouter(runtime));
+  app.use(createAuditsRouter(runtime));
+  app.use(createBillingRouter(runtime));
   app.use(createConversionsRouter(runtime));
+  app.use(createInternalRouter(runtime));
   app.use(createOrganizationsRouter(runtime));
   app.use(createMembershipsRouter(runtime));
   app.use(createOfferAssignmentsRouter(runtime));
   app.use(createOffersRouter(runtime));
   app.use(createPublishersRouter(runtime));
   app.use(createPayoutsRouter(runtime));
+  app.use(createPayoutAdjustmentsRouter(runtime));
+  app.use(createReportsRouter(runtime));
   app.use(createTrackingRouter(runtime));
   app.use(notFoundHandler);
   app.use(errorHandler);

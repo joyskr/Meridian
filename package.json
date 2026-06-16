@@ -12,6 +12,7 @@
     "npm": ">=10.0.0"
   },
   "devDependencies": {
+    "@next/eslint-plugin-next": "^15.3.3",
     "@eslint/js": "^9.28.0",
     "@types/supertest": "^6.0.3",
     "eslint": "^9.28.0",
@@ -27,7 +28,8 @@
     "dev:worker": "npm run dev --workspace @meridian/worker",
     "build": "npm run build --workspace @meridian/api && npm run build --workspace @meridian/web && npm run build --workspace @meridian/worker && npm run build --workspace @meridian/contracts",
     "lint": "node scripts/lint.mjs",
-    "test": "npm run test:unit && npm run test:integration && npm run test:contract && npm run test:security && npm run test:e2e",
+    "test": "npm run test:unit && npm run test:integration && npm run test:contract && npm run test:security && npm run test:e2e && npm run test:golden",
+    "test:golden": "node scripts/run-tsx-tests.mjs tests/golden",
     "test:unit": "node scripts/run-tsx-tests.mjs tests/unit",
     "test:integration": "node scripts/run-tsx-tests.mjs tests/integration",
     "test:contract": "node scripts/run-tsx-tests.mjs tests/contract",

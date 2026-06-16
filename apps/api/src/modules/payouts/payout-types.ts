@@ -1,6 +1,7 @@
 import type { ConversionSourceSurface, PublisherPayoutSource } from '../conversions/conversion-types.js';
 
 export type PayoutBatchStatus = 'draft' | 'approved' | 'exported' | 'reconciled';
+export type PayoutAdjustmentType = 'positive' | 'negative';
 
 export type PayoutBatchRecord = {
   id: string;
@@ -16,7 +17,8 @@ export type PayoutBatchRecord = {
 export type PayoutBatchSummaryRecord = PayoutBatchRecord & {
   payout_count: number;
   advertiser_payout_total: string;
-  publisher_payout_total: string;
+  original_publisher_total: string;
+  effective_publisher_total: string;
 };
 
 export type PayoutRecord = {
@@ -46,6 +48,22 @@ export type PayoutWithRelationsRecord = PayoutRecord & {
   advertiser_name: string;
   offer_name: string | null;
   publisher_name: string | null;
+  effective_publisher_payout: string;
+};
+
+export type PayoutAdjustmentRecord = {
+  id: string;
+  organization_id: string;
+  payout_id: string;
+  batch_id: string;
+  conversion_id: string;
+  publisher_id: string;
+  original_publisher_payout: string;
+  adjustment_type: PayoutAdjustmentType;
+  adjustment_amount: string;
+  reason: string;
+  created_by_membership_id: string;
+  created_at: Date;
 };
 
 export type PayoutEligibleConversionRecord = {
@@ -79,4 +97,12 @@ export type PayoutAuditLogRecord = {
   entity_id: string;
   details: string;
   created_at: Date;
+};
+
+export type PayoutAdjustmentWithRelationsRecord = PayoutAdjustmentRecord & {
+  payout_batch_status: PayoutBatchStatus;
+  advertiser_name: string;
+  offer_name: string | null;
+  publisher_name: string | null;
+  effective_publisher_payout: string;
 };

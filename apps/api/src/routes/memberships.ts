@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
+import type { BillingService } from '../modules/billing/billing-service.js';
 import type { MembershipService } from '../modules/memberships/membership-service.js';
 import { parseBody } from '../platform/http/validation.js';
 import { requireAuthenticatedActor } from '../platform/http/authenticated-session.js';
+import { requireOrganizationWriteEntitlement } from '../platform/http/organization-write-gate.js';
 import {
   assignMembershipManagerSchema,
   provisionMembershipUserSchema,
@@ -12,12 +14,14 @@ import {
 
 type MembershipRouterDependencies = {
   authService: AuthService;
+  billingService: BillingService;
   membershipService: MembershipService;
   config: RuntimeConfig;
 };
 
 export function createMembershipsRouter({
   authService,
+  billingService,
   membershipService,
   config
 }: MembershipRouterDependencies) {
@@ -54,6 +58,7 @@ export function createMembershipsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(provisionMembershipUserSchema, request.body);
       const result = await membershipService.provisionEmployeeAccount(organizationActor, {
         email: body.email,
@@ -71,6 +76,7 @@ export function createMembershipsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updateMembershipRoleSchema, request.body);
       const result = await membershipService.updateMembershipRole(
         organizationActor,
@@ -88,6 +94,7 @@ export function createMembershipsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(assignMembershipManagerSchema, request.body);
       const result = await membershipService.assignManager(
         organizationActor,
@@ -105,6 +112,7 @@ export function createMembershipsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await membershipService.removeManager(
         organizationActor,
         request.params.membershipId
@@ -120,6 +128,7 @@ export function createMembershipsRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await membershipService.deactivateMembership(
         organizationActor,
         request.params.membershipId

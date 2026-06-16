@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createAuthTestContext } from '../helpers/auth-test-context.mjs';
+import { createBrowserAgent } from '../helpers/membership-scenarios.mjs';
 
 const context = await createAuthTestContext();
 
@@ -18,7 +19,7 @@ try {
   });
   assert.equal(verifyResponse.status, 200);
 
-  const agent = request.agent(context.app);
+  const agent = createBrowserAgent(context);
   const loginResponse = await agent.post('/auth/login').send({
     email: 'e2e-owner@example.com',
     password: 'Password123!'
@@ -29,6 +30,17 @@ try {
     name: 'E2E Agency'
   });
   assert.equal(createOrganizationResponse.status, 201);
+
+  const billingSubscriptionResponse = await agent.get('/billing/subscription');
+  assert.equal(billingSubscriptionResponse.status, 200);
+  assert.equal(
+    billingSubscriptionResponse.body.subscription.organization_id,
+    createOrganizationResponse.body.organization.id
+  );
+  assert.equal(billingSubscriptionResponse.body.subscription.plan.id, 'pln_agency_starter');
+  assert.equal(billingSubscriptionResponse.body.subscription.status, 'trialing');
+  assert.ok(billingSubscriptionResponse.body.subscription.trial_starts_at);
+  assert.ok(billingSubscriptionResponse.body.subscription.trial_ends_at);
 
   const listOrganizationsResponse = await agent.get('/organizations');
   assert.equal(listOrganizationsResponse.status, 200);

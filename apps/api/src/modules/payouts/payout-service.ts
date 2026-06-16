@@ -3,6 +3,9 @@ import { createPublicId } from '../../platform/security/ids.js';
 import type { OrganizationActor } from '../memberships/membership-types.js';
 import { PayoutRepository } from './payout-repository.js';
 import type {
+  PayoutAdjustmentRecord,
+  PayoutAdjustmentType,
+  PayoutAdjustmentWithRelationsRecord,
   PayoutBatchStatus,
   PayoutEligibleConversionRecord,
   PayoutWithRelationsRecord
@@ -148,7 +151,8 @@ export class PayoutService {
           status: batch.status,
           payout_count: batch.payout_count,
           advertiser_payout_total: normalizeMoney(batch.advertiser_payout_total),
-          publisher_payout_total: normalizeMoney(batch.publisher_payout_total)
+          original_publisher_total: normalizeMoney(batch.original_publisher_total),
+          effective_publisher_total: normalizeMoney(batch.effective_publisher_total)
         })
       });
 
@@ -289,9 +293,216 @@ export class PayoutService {
       throw new AppError('payout_not_found', 'not_found', 'Payout not found', 404);
     }
 
+    const adjustments = await this.repository.listAdjustmentsByPayoutId(
+      actor.organizationId,
+      payout.id
+    );
+
     return {
-      payout: presentPayoutDetail(payout)
+      payout: presentPayoutDetail(payout, adjustments)
     };
+  }
+
+  async listAdjustments(
+    actor: OrganizationActor,
+    filters: { payoutId?: string; batchId?: string }
+  ) {
+    ensurePayoutReadAllowed(actor);
+
+    const adjustments = await this.repository.listAdjustments(actor.organizationId, filters);
+
+    return {
+      adjustments: adjustments.map(presentAdjustment)
+    };
+  }
+
+  async getAdjustment(actor: OrganizationActor, adjustmentId: string) {
+    ensurePayoutReadAllowed(actor);
+
+    const adjustment = await this.repository.findAdjustment(actor.organizationId, adjustmentId);
+
+    if (!adjustment) {
+      throw new AppError(
+        'payout_adjustment_not_found',
+        'not_found',
+        'Payout adjustment not found',
+        404
+      );
+    }
+
+    return {
+      adjustment: presentAdjustment(adjustment)
+    };
+  }
+
+  async createAdjustment(
+    actor: OrganizationActor,
+    input: {
+      payoutId: string;
+      adjustmentType: PayoutAdjustmentType;
+      adjustmentAmount: string;
+      reason: string;
+      requestMetadata?: AdjustmentFailureRequestMetadata;
+    }
+  ) {
+    ensurePayoutAdjustAllowed(actor);
+
+    const result = await this.repository.withTransaction(async (repository) => {
+      const payout = await repository.findPayout(actor.organizationId, input.payoutId);
+
+      if (!payout) {
+        await this.createAdjustmentFailureAuditLog(repository, actor, {
+          entityId: input.payoutId,
+          failureCategory: 'not_found',
+          failureReason: 'payout_not_found',
+          requestMetadata: input.requestMetadata,
+          requestPayload: {
+            payout_id: input.payoutId,
+            adjustment_type: input.adjustmentType,
+            adjustment_amount: input.adjustmentAmount,
+            reason: input.reason
+          }
+        });
+
+        return {
+          ok: false as const,
+          status: 404 as const,
+          code: 'payout_adjustment_not_found',
+          message: 'Payout not found'
+        };
+      }
+
+      if (payout.batch_status === 'draft') {
+        await this.createAdjustmentFailureAuditLog(repository, actor, {
+          entityId: payout.id,
+          failureCategory: 'business_rule',
+          failureReason: 'draft_batch_adjustment_forbidden',
+          requestMetadata: input.requestMetadata,
+          requestPayload: {
+            payout_id: input.payoutId,
+            adjustment_type: input.adjustmentType,
+            adjustment_amount: input.adjustmentAmount,
+            reason: input.reason
+          }
+        });
+
+        return {
+          ok: false as const,
+          status: 422 as const,
+          code: 'payout_adjustment_draft_batch_forbidden',
+          message: 'Payout adjustments are allowed only after the batch leaves draft'
+        };
+      }
+
+      const normalizedAmount = normalizeMoney(input.adjustmentAmount);
+
+      if (moneyToCents(normalizedAmount) <= 0) {
+        await this.createAdjustmentFailureAuditLog(repository, actor, {
+          entityId: payout.id,
+          failureCategory: 'validation',
+          failureReason: 'invalid_amount',
+          requestMetadata: input.requestMetadata,
+          requestPayload: {
+            payout_id: input.payoutId,
+            adjustment_type: input.adjustmentType,
+            adjustment_amount: input.adjustmentAmount,
+            reason: input.reason
+          }
+        });
+
+        return {
+          ok: false as const,
+          status: 422 as const,
+          code: 'payout_adjustment_invalid_amount',
+          message: 'Adjustment amount must be positive'
+        };
+      }
+
+      const adjustment = await repository.createPayoutAdjustment({
+        id: createPublicId('adj'),
+        organizationId: actor.organizationId,
+        payoutId: payout.id,
+        batchId: payout.batch_id,
+        conversionId: payout.conversion_id,
+        publisherId: payout.publisher_id,
+        originalPublisherPayout: payout.publisher_payout,
+        adjustmentType: input.adjustmentType,
+        adjustmentAmount: normalizedAmount,
+        reason: input.reason,
+        createdByMembershipId: actor.membership.id
+      });
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'payout_adjustment_create',
+        entityType: 'payout_adjustment',
+        entityId: adjustment.id,
+        details: JSON.stringify({
+          payout_id: adjustment.payout_id,
+          batch_id: adjustment.batch_id,
+          conversion_id: adjustment.conversion_id,
+          publisher_id: adjustment.publisher_id,
+          original_publisher_payout: normalizeMoney(adjustment.original_publisher_payout),
+          adjustment_type: adjustment.adjustment_type,
+          adjustment_amount: normalizeMoney(adjustment.adjustment_amount),
+          reason: adjustment.reason,
+          created_by_membership_id: adjustment.created_by_membership_id
+        })
+      });
+
+      const refreshedAdjustment = await repository.findAdjustment(actor.organizationId, adjustment.id);
+      const refreshedPayout = await repository.findPayout(actor.organizationId, payout.id);
+      const payoutAdjustments = await repository.listAdjustmentsByPayoutId(
+        actor.organizationId,
+        payout.id
+      );
+
+      if (!refreshedAdjustment || !refreshedPayout) {
+        throw new AppError(
+          'payout_adjustment_create_failed',
+          'system',
+          'Payout adjustment could not be reloaded after creation',
+          500
+        );
+      }
+
+      return {
+        ok: true as const,
+        adjustment: presentAdjustment(refreshedAdjustment),
+        payout: presentPayoutDetail(refreshedPayout, payoutAdjustments)
+      };
+    });
+
+    if (!result.ok) {
+      throw new AppError(
+        result.code,
+        result.status === 404 ? 'not_found' : 'business_rule',
+        result.message,
+        result.status
+      );
+    }
+
+    return {
+      adjustment: result.adjustment,
+      payout: result.payout
+    };
+  }
+
+  async recordAdjustmentFailure(
+    actor: OrganizationActor,
+    input: {
+      entityId: string;
+      failureCategory: 'authorization' | 'validation' | 'business_rule' | 'not_found';
+      failureReason: string;
+      requestMetadata: AdjustmentFailureRequestMetadata;
+      requestPayload?: unknown;
+      errorDetails?: unknown;
+    }
+  ) {
+    await this.createAdjustmentFailureAuditLog(this.repository, actor, input);
   }
 
   private async requireBatch(organizationId: string, batchId: string) {
@@ -317,7 +528,50 @@ export class PayoutService {
 
     return batch;
   }
+
+  private async createAdjustmentFailureAuditLog(
+    repository: PayoutRepository,
+    actor: OrganizationActor,
+    input: {
+      entityId: string;
+      failureCategory: 'authorization' | 'validation' | 'business_rule' | 'not_found';
+      failureReason: string;
+      requestMetadata?: AdjustmentFailureRequestMetadata;
+      requestPayload?: unknown;
+      errorDetails?: unknown;
+    }
+  ) {
+    await repository.createAuditLog({
+      id: createPublicId('aud'),
+      organizationId: actor.organizationId,
+      actorUserId: actor.user.id,
+      actorMembershipId: actor.membership.id,
+      action: 'payout_adjustment_create_failed',
+      entityType: 'payout_adjustment',
+      entityId: input.entityId,
+      details: JSON.stringify({
+        outcome: 'failed',
+        failure_category: input.failureCategory,
+        failure_reason: input.failureReason,
+        actor: {
+          user_id: actor.user.id,
+          email: actor.user.email,
+          membership_id: actor.membership.id,
+          role: actor.membership.role
+        },
+        request_metadata: input.requestMetadata ?? null,
+        request: input.requestPayload ?? null,
+        error_details: input.errorDetails ?? null
+      })
+    });
+  }
 }
+
+type AdjustmentFailureRequestMetadata = {
+  method: string;
+  path: string;
+  request_id: string | null;
+};
 
 function ensurePayoutReadAllowed(actor: OrganizationActor) {
   if (
@@ -349,6 +603,19 @@ function ensurePayoutManageAllowed(
     `payout_${action}_forbidden`,
     'authorization',
     'Current membership cannot manage payout batches',
+    403
+  );
+}
+
+function ensurePayoutAdjustAllowed(actor: OrganizationActor) {
+  if (actor.membership.role === 'owner' || actor.membership.role === 'admin') {
+    return;
+  }
+
+  throw new AppError(
+    'payout_adjustment_forbidden',
+    'authorization',
+    'Current membership cannot create payout adjustments',
     403
   );
 }
@@ -400,7 +667,8 @@ function presentBatchSummary(batch: {
   status: PayoutBatchStatus;
   payout_count: number;
   advertiser_payout_total: string;
-  publisher_payout_total: string;
+  original_publisher_total: string;
+  effective_publisher_total: string;
   created_at: Date;
   approved_at: Date | null;
   exported_at: Date | null;
@@ -411,7 +679,8 @@ function presentBatchSummary(batch: {
     status: batch.status,
     payout_count: batch.payout_count,
     advertiser_payout_total: normalizeMoney(batch.advertiser_payout_total),
-    publisher_payout_total: normalizeMoney(batch.publisher_payout_total),
+    original_publisher_total: normalizeMoney(batch.original_publisher_total),
+    effective_publisher_total: normalizeMoney(batch.effective_publisher_total),
     created_at: batch.created_at.toISOString(),
     approved_at: batch.approved_at ? batch.approved_at.toISOString() : null,
     exported_at: batch.exported_at ? batch.exported_at.toISOString() : null,
@@ -425,7 +694,8 @@ function presentBatchDetail(
     status: PayoutBatchStatus;
     payout_count: number;
     advertiser_payout_total: string;
-    publisher_payout_total: string;
+    original_publisher_total: string;
+    effective_publisher_total: string;
     created_at: Date;
     approved_at: Date | null;
     exported_at: Date | null;
@@ -435,7 +705,7 @@ function presentBatchDetail(
 ) {
   return {
     ...presentBatchSummary(batch),
-    payouts: payouts.map(presentPayoutDetail)
+    payouts: payouts.map((payout) => presentPayoutDetail(payout))
   };
 }
 
@@ -466,17 +736,39 @@ function presentPayoutSummary(payout: PayoutWithRelationsRecord) {
     finalized_at: payout.finalized_at.toISOString(),
     advertiser_payout: normalizeMoney(payout.advertiser_payout),
     publisher_payout: normalizeMoney(payout.publisher_payout),
+    effective_publisher_payout: normalizeMoney(payout.effective_publisher_payout),
     created_at: payout.created_at.toISOString()
   };
 }
 
-function presentPayoutDetail(payout: PayoutWithRelationsRecord) {
+function presentPayoutDetail(
+  payout: PayoutWithRelationsRecord,
+  adjustments: PayoutAdjustmentRecord[] = []
+) {
   return {
     ...presentPayoutSummary(payout),
+    original_publisher_payout: normalizeMoney(payout.publisher_payout),
     publisher_payout_source: payout.publisher_payout_source,
     publisher_tier: payout.publisher_tier,
     publisher_tier_percent: payout.publisher_tier_percent,
-    assignment_override_amount: presentMoney(payout.assignment_override_amount)
+    assignment_override_amount: presentMoney(payout.assignment_override_amount),
+    adjustments: adjustments.map(presentAdjustment)
+  };
+}
+
+function presentAdjustment(adjustment: PayoutAdjustmentWithRelationsRecord | PayoutAdjustmentRecord) {
+  return {
+    id: adjustment.id,
+    payout_id: adjustment.payout_id,
+    batch_id: adjustment.batch_id,
+    conversion_id: adjustment.conversion_id,
+    publisher_id: adjustment.publisher_id,
+    original_publisher_payout: normalizeMoney(adjustment.original_publisher_payout),
+    adjustment_type: adjustment.adjustment_type,
+    adjustment_amount: normalizeMoney(adjustment.adjustment_amount),
+    reason: adjustment.reason,
+    created_by_membership_id: adjustment.created_by_membership_id,
+    created_at: adjustment.created_at.toISOString()
   };
 }
 

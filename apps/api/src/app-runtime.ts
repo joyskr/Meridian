@@ -7,8 +7,14 @@ import { AuthRepository } from './modules/auth/auth-repository.js';
 import { AuthService } from './modules/auth/auth-service.js';
 import { AdvertiserRepository } from './modules/advertisers/advertiser-repository.js';
 import { AdvertiserService } from './modules/advertisers/advertiser-service.js';
+import { AuditRepository } from './modules/audits/audit-repository.js';
+import { AuditService } from './modules/audits/audit-service.js';
+import { BillingRepository } from './modules/billing/billing-repository.js';
+import { BillingService } from './modules/billing/billing-service.js';
 import { ConversionRepository } from './modules/conversions/conversion-repository.js';
 import { ConversionService } from './modules/conversions/conversion-service.js';
+import { InternalRepository } from './modules/internal/internal-repository.js';
+import { InternalService } from './modules/internal/internal-service.js';
 import { MembershipRepository } from './modules/memberships/membership-repository.js';
 import { MembershipService } from './modules/memberships/membership-service.js';
 import { OfferAssignmentRepository } from './modules/offer-assignments/offer-assignment-repository.js';
@@ -21,19 +27,25 @@ import { PublisherRepository } from './modules/publishers/publisher-repository.j
 import { PublisherService } from './modules/publishers/publisher-service.js';
 import { PayoutRepository } from './modules/payouts/payout-repository.js';
 import { PayoutService } from './modules/payouts/payout-service.js';
+import { ReportRepository } from './modules/reports/report-repository.js';
+import { ReportService } from './modules/reports/report-service.js';
 import { TrackingRepository } from './modules/tracking/tracking-repository.js';
 import { TrackingService } from './modules/tracking/tracking-service.js';
 
 export type AppRuntime = {
   authService: AuthService;
   advertiserService: AdvertiserService;
+  auditService: AuditService;
+  billingService: BillingService;
   conversionService: ConversionService;
+  internalService: InternalService;
   membershipService: MembershipService;
   offerAssignmentService: OfferAssignmentService;
   offerService: OfferService;
   organizationService: OrganizationService;
   payoutService: PayoutService;
   publisherService: PublisherService;
+  reportService: ReportService;
   trackingService: TrackingService;
   config: RuntimeConfig;
   close(): Promise<void>;
@@ -56,8 +68,14 @@ export async function createRuntime(options: {
   const authService = new AuthService(authRepository, config);
   const advertiserRepository = new AdvertiserRepository(database);
   const advertiserService = new AdvertiserService(advertiserRepository);
+  const auditRepository = new AuditRepository(database);
+  const auditService = new AuditService(auditRepository);
+  const billingRepository = new BillingRepository(database);
+  const billingService = new BillingService(billingRepository, config);
   const conversionRepository = new ConversionRepository(database);
   const conversionService = new ConversionService(conversionRepository);
+  const internalRepository = new InternalRepository(database);
+  const internalService = new InternalService(internalRepository, config);
   const membershipRepository = new MembershipRepository(database);
   const membershipService = new MembershipService(membershipRepository, config);
   const offerAssignmentRepository = new OfferAssignmentRepository(database);
@@ -70,19 +88,25 @@ export async function createRuntime(options: {
   const payoutService = new PayoutService(payoutRepository);
   const publisherRepository = new PublisherRepository(database);
   const publisherService = new PublisherService(publisherRepository);
+  const reportRepository = new ReportRepository(database);
+  const reportService = new ReportService(reportRepository);
   const trackingRepository = new TrackingRepository(database);
   const trackingService = new TrackingService(trackingRepository, config);
 
   return {
     authService,
     advertiserService,
+    auditService,
+    billingService,
     conversionService,
+    internalService,
     membershipService,
     offerAssignmentService,
     offerService,
     organizationService,
     payoutService,
     publisherService,
+    reportService,
     trackingService,
     config,
     async close() {

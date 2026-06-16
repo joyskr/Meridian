@@ -74,6 +74,8 @@ try {
   const createdBatch = await context.runtime.payoutService.createBatch(ownerActor);
   assert.equal(createdBatch.batch.status, 'draft');
   assert.equal(createdBatch.batch.payout_count, 2);
+  assert.equal(createdBatch.batch.original_publisher_total, '16.00');
+  assert.equal(createdBatch.batch.effective_publisher_total, '16.00');
   assert.match(createdBatch.batch.id, /^pbt_/);
   assert.match(createdBatch.batch.payouts[0].id, /^pay_/);
 

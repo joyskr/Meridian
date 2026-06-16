@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
+import type { BillingService } from '../modules/billing/billing-service.js';
 import type { MembershipService } from '../modules/memberships/membership-service.js';
 import type { OfferService } from '../modules/offers/offer-service.js';
 import { parseBody } from '../platform/http/validation.js';
 import { requireAuthenticatedActor } from '../platform/http/authenticated-session.js';
+import { requireOrganizationWriteEntitlement } from '../platform/http/organization-write-gate.js';
 import {
   createOfferSchema,
   listOffersQuerySchema,
@@ -13,6 +15,7 @@ import {
 
 type OffersRouterDependencies = {
   authService: AuthService;
+  billingService: BillingService;
   membershipService: MembershipService;
   offerService: OfferService;
   config: RuntimeConfig;
@@ -20,6 +23,7 @@ type OffersRouterDependencies = {
 
 export function createOffersRouter({
   authService,
+  billingService,
   membershipService,
   offerService,
   config
@@ -30,6 +34,7 @@ export function createOffersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(createOfferSchema, request.body);
       const result = await offerService.createOffer(organizationActor, {
         advertiserId: body.advertiser_id,
@@ -84,6 +89,7 @@ export function createOffersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updateOfferSchema, request.body);
       const result = await offerService.updateOffer(organizationActor, request.params.offerId, {
         advertiserId: body.advertiser_id,
@@ -113,6 +119,7 @@ export function createOffersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerService.activateOffer(organizationActor, request.params.offerId);
 
       response.status(200).json(result);
@@ -125,6 +132,7 @@ export function createOffersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerService.pauseOffer(organizationActor, request.params.offerId);
 
       response.status(200).json(result);
@@ -137,6 +145,7 @@ export function createOffersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerService.resumeOffer(organizationActor, request.params.offerId);
 
       response.status(200).json(result);
@@ -149,6 +158,7 @@ export function createOffersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerService.archiveOffer(organizationActor, request.params.offerId);
 
       response.status(200).json(result);
@@ -161,6 +171,7 @@ export function createOffersRouter({
     try {
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
+      await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const result = await offerService.restoreOffer(organizationActor, request.params.offerId);
 
       response.status(200).json(result);

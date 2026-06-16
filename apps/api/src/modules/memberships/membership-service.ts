@@ -93,7 +93,10 @@ export class MembershipService {
     await this.ensureLastOwnerPreserved(actor.organizationId, membership.membership_role, nextRole);
 
     await this.repository.withTransaction(async (transactionalRepository) => {
-      await transactionalRepository.updateMembershipRole(membershipId, nextRole);
+      const updatedMembership = await transactionalRepository.updateMembershipRole(
+        membershipId,
+        nextRole
+      );
 
       if (nextRole !== 'analyst' && nextRole !== 'viewer') {
         await transactionalRepository.updateMembershipManager(membershipId, null);
@@ -102,6 +105,38 @@ export class MembershipService {
       if (membership.membership_role === 'manager' && nextRole !== 'manager') {
         await transactionalRepository.clearManagerAssignmentsForManager(membershipId);
       }
+
+      await transactionalRepository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'membership_role_update',
+        entityType: 'membership',
+        entityId: membershipId,
+        details: JSON.stringify({
+          before: {
+            role: membership.membership_role,
+            manager_membership_id: membership.membership_manager_membership_id
+          },
+          after: {
+            role: updatedMembership?.role ?? nextRole,
+            manager_membership_id:
+              nextRole !== 'analyst' && nextRole !== 'viewer'
+                ? null
+                : membership.membership_manager_membership_id
+          },
+          metadata: {
+            user_id: membership.user_id,
+            cleared_target_manager_assignment:
+              nextRole !== 'analyst' && nextRole !== 'viewer'
+                ? membership.membership_manager_membership_id != null
+                : false,
+            cleared_downstream_manager_assignments:
+              membership.membership_role === 'manager' && nextRole !== 'manager'
+          }
+        })
+      });
     });
 
     const updatedMembership = await this.requireMembership(actor.organizationId, membershipId);
@@ -168,6 +203,28 @@ export class MembershipService {
         expiresAt
       });
 
+      await transactionalRepository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'membership_provision_user',
+        entityType: 'membership',
+        entityId: membership.id,
+        details: JSON.stringify({
+          before: null,
+          after: {
+            role: membership.role,
+            status: membership.status,
+            manager_membership_id: membership.manager_membership_id
+          },
+          metadata: {
+            user_id: user.id,
+            user_email: user.email
+          }
+        })
+      });
+
       return {
         user,
         membershipId: membership.id
@@ -224,7 +281,30 @@ export class MembershipService {
     const manager = await this.requireManagerMembership(actor.organizationId, managerMembershipId);
     ensureNotSelf(actor, manager.user_id);
 
-    await this.repository.updateMembershipManager(membershipId, managerMembershipId);
+    await this.repository.withTransaction(async (transactionalRepository) => {
+      await transactionalRepository.updateMembershipManager(membershipId, managerMembershipId);
+      await transactionalRepository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'membership_manager_assign',
+        entityType: 'membership',
+        entityId: membershipId,
+        details: JSON.stringify({
+          before: {
+            manager_membership_id: membership.membership_manager_membership_id
+          },
+          after: {
+            manager_membership_id: managerMembershipId
+          },
+          metadata: {
+            user_id: membership.user_id,
+            role: membership.membership_role
+          }
+        })
+      });
+    });
 
     const updatedMembership = await this.requireMembership(actor.organizationId, membershipId);
     return presentMembership(updatedMembership, actor.user.id);
@@ -237,7 +317,30 @@ export class MembershipService {
     ensureNotSelf(actor, membership.user_id);
     ensureManagerAssignableRole(membership.membership_role);
 
-    await this.repository.updateMembershipManager(membershipId, null);
+    await this.repository.withTransaction(async (transactionalRepository) => {
+      await transactionalRepository.updateMembershipManager(membershipId, null);
+      await transactionalRepository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'membership_manager_remove',
+        entityType: 'membership',
+        entityId: membershipId,
+        details: JSON.stringify({
+          before: {
+            manager_membership_id: membership.membership_manager_membership_id
+          },
+          after: {
+            manager_membership_id: null
+          },
+          metadata: {
+            user_id: membership.user_id,
+            role: membership.membership_role
+          }
+        })
+      });
+    });
 
     const updatedMembership = await this.requireMembership(actor.organizationId, membershipId);
     return presentMembership(updatedMembership, actor.user.id);
@@ -266,6 +369,32 @@ export class MembershipService {
         membership.user_id,
         actor.organizationId
       );
+      await transactionalRepository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'membership_deactivate',
+        entityType: 'membership',
+        entityId: membershipId,
+        details: JSON.stringify({
+          before: {
+            role: membership.membership_role,
+            status: membership.membership_status,
+            manager_membership_id: membership.membership_manager_membership_id
+          },
+          after: {
+            role: membership.membership_role,
+            status: 'deactivated',
+            manager_membership_id: null
+          },
+          metadata: {
+            user_id: membership.user_id,
+            cleared_downstream_manager_assignments: membership.membership_role === 'manager',
+            cleared_active_sessions: true
+          }
+        })
+      });
     });
 
     const updatedMembership = await this.requireMembership(actor.organizationId, membershipId);

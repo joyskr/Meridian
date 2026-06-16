@@ -57,15 +57,17 @@ try {
     'advertiser_payout_total',
     'approved_at',
     'created_at',
+    'effective_publisher_total',
     'exported_at',
     'id',
+    'original_publisher_total',
     'payout_count',
     'payouts',
-    'publisher_payout_total',
     'reconciled_at',
     'status'
   ]);
   assert.deepEqual(Object.keys(created.body.batch.payouts[0]).sort(), [
+    'adjustments',
     'advertiser',
     'advertiser_payout',
     'assignment',
@@ -75,10 +77,12 @@ try {
     'click_id',
     'conversion_id',
     'created_at',
+    'effective_publisher_payout',
     'event_type',
     'finalized_at',
     'id',
     'offer',
+    'original_publisher_payout',
     'publisher',
     'publisher_payout',
     'publisher_payout_source',
@@ -90,6 +94,18 @@ try {
   const listBatches = await agent.get('/payout-batches?status=all');
   assert.equal(listBatches.status, 200);
   assert.deepEqual(Object.keys(listBatches.body).sort(), ['batches']);
+  assert.deepEqual(Object.keys(listBatches.body.batches[0]).sort(), [
+    'advertiser_payout_total',
+    'approved_at',
+    'created_at',
+    'effective_publisher_total',
+    'exported_at',
+    'id',
+    'original_publisher_total',
+    'payout_count',
+    'reconciled_at',
+    'status'
+  ]);
 
   const listPayouts = await agent.get('/payouts');
   assert.equal(listPayouts.status, 200);
@@ -103,6 +119,7 @@ try {
     'click_id',
     'conversion_id',
     'created_at',
+    'effective_publisher_payout',
     'event_type',
     'finalized_at',
     'id',
@@ -115,6 +132,30 @@ try {
   const payoutDetail = await agent.get(`/payouts/${created.body.batch.payouts[0].id}`);
   assert.equal(payoutDetail.status, 200);
   assert.deepEqual(Object.keys(payoutDetail.body).sort(), ['payout']);
+  assert.deepEqual(Object.keys(payoutDetail.body.payout).sort(), [
+    'adjustments',
+    'advertiser',
+    'advertiser_payout',
+    'assignment',
+    'assignment_override_amount',
+    'batch_id',
+    'batch_status',
+    'click_id',
+    'conversion_id',
+    'created_at',
+    'effective_publisher_payout',
+    'event_type',
+    'finalized_at',
+    'id',
+    'offer',
+    'original_publisher_payout',
+    'publisher',
+    'publisher_payout',
+    'publisher_payout_source',
+    'publisher_tier',
+    'publisher_tier_percent',
+    'source_surface'
+  ]);
 
   console.log('payout contract checks passed');
 } finally {

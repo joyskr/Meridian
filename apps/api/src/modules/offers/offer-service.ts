@@ -86,15 +86,34 @@ export class OfferService {
         overallCap: input.overallCap
       });
 
+      const createdEventDefinitions = eventDefinitions.map((definition) => ({
+        id: createPublicId('evt'),
+        eventCode: definition.eventCode,
+        eventName: definition.eventName,
+        advertiserPayout: definition.advertiserPayout
+      }));
+
       await repository.replaceEventDefinitions(
         offer.id,
-        eventDefinitions.map((definition) => ({
-          id: createPublicId('evt'),
-          eventCode: definition.eventCode,
-          eventName: definition.eventName,
-          advertiserPayout: definition.advertiserPayout
-        }))
+        createdEventDefinitions
       );
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_create',
+        entityType: 'offer',
+        entityId: offer.id,
+        details: JSON.stringify({
+          before: null,
+          after: buildOfferAuditState(offer, createdEventDefinitions),
+          metadata: {
+            status_change: 'created'
+          }
+        })
+      });
 
       return offer.id;
     });
@@ -151,8 +170,10 @@ export class OfferService {
     const eventDefinitions =
       input.eventDefinitions === undefined ? null : normalizeEventDefinitions(input.eventDefinitions);
 
+    const previousEventDefinitions = await this.repository.listOfferEventDefinitions(offer.id);
+
     await this.repository.withTransaction(async (repository) => {
-      await repository.updateOffer({
+      const updatedOffer = await repository.updateOffer({
         id: offer.id,
         advertiserId: nextAdvertiserId,
         name: nextName,
@@ -171,17 +192,49 @@ export class OfferService {
         overallCap: input.overallCap !== undefined ? input.overallCap : offer.overall_cap
       });
 
-      if (eventDefinitions) {
-        await repository.replaceEventDefinitions(
-          offer.id,
-          eventDefinitions.map((definition) => ({
+      if (!updatedOffer) {
+        throw new AppError('offer_not_found', 'not_found', 'Offer not found', 404);
+      }
+
+      const nextEventDefinitions = eventDefinitions
+        ? eventDefinitions.map((definition) => ({
             id: createPublicId('evt'),
             eventCode: definition.eventCode,
             eventName: definition.eventName,
             advertiserPayout: definition.advertiserPayout
           }))
+        : previousEventDefinitions.map((definition) => ({
+            id: definition.id,
+            eventCode: definition.event_code,
+            eventName: definition.event_name,
+            advertiserPayout: definition.advertiser_payout
+          }));
+
+      if (eventDefinitions) {
+        await repository.replaceEventDefinitions(
+          offer.id,
+          nextEventDefinitions
         );
       }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_update',
+        entityType: 'offer',
+        entityId: offer.id,
+        details: JSON.stringify({
+          before: buildOfferAuditState(offer, previousEventDefinitions),
+          after: buildOfferAuditState(updatedOffer, nextEventDefinitions),
+          metadata: {
+            advertiser_event_payout_changed:
+              serializeEventDefinitions(previousEventDefinitions) !==
+              serializeEventDefinitions(nextEventDefinitions)
+          }
+        })
+      });
     });
 
     return this.getOffer(actor, offer.id);
@@ -217,7 +270,33 @@ export class OfferService {
       );
     }
 
-    await this.repository.updateOfferStatus(offer.id, 'active', null);
+    await this.repository.withTransaction(async (repository) => {
+      const updatedOffer = await repository.updateOfferStatus(offer.id, 'active', null);
+
+      if (!updatedOffer) {
+        throw new AppError('offer_not_found', 'not_found', 'Offer not found', 404);
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_activate',
+        entityType: 'offer',
+        entityId: offer.id,
+        details: JSON.stringify({
+          before: {
+            status: offer.status,
+            archived_at: offer.archived_at ? offer.archived_at.toISOString() : null
+          },
+          after: {
+            status: updatedOffer.status,
+            archived_at: updatedOffer.archived_at ? updatedOffer.archived_at.toISOString() : null
+          }
+        })
+      });
+    });
     return this.getOffer(actor, offer.id);
   }
 
@@ -239,7 +318,31 @@ export class OfferService {
       );
     }
 
-    await this.repository.updateOfferStatus(offer.id, 'paused', null);
+    await this.repository.withTransaction(async (repository) => {
+      const updatedOffer = await repository.updateOfferStatus(offer.id, 'paused', null);
+
+      if (!updatedOffer) {
+        throw new AppError('offer_not_found', 'not_found', 'Offer not found', 404);
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_pause',
+        entityType: 'offer',
+        entityId: offer.id,
+        details: JSON.stringify({
+          before: {
+            status: offer.status
+          },
+          after: {
+            status: updatedOffer.status
+          }
+        })
+      });
+    });
     return this.getOffer(actor, offer.id);
   }
 
@@ -262,7 +365,31 @@ export class OfferService {
     }
 
     await this.requireActiveAdvertiser(actor.organizationId, offer.advertiser_id);
-    await this.repository.updateOfferStatus(offer.id, 'active', null);
+    await this.repository.withTransaction(async (repository) => {
+      const updatedOffer = await repository.updateOfferStatus(offer.id, 'active', null);
+
+      if (!updatedOffer) {
+        throw new AppError('offer_not_found', 'not_found', 'Offer not found', 404);
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_resume',
+        entityType: 'offer',
+        entityId: offer.id,
+        details: JSON.stringify({
+          before: {
+            status: offer.status
+          },
+          after: {
+            status: updatedOffer.status
+          }
+        })
+      });
+    });
     return this.getOffer(actor, offer.id);
   }
 
@@ -275,7 +402,33 @@ export class OfferService {
       return this.getOffer(actor, offer.id);
     }
 
-    await this.repository.updateOfferStatus(offer.id, 'archived', new Date());
+    await this.repository.withTransaction(async (repository) => {
+      const updatedOffer = await repository.updateOfferStatus(offer.id, 'archived', new Date());
+
+      if (!updatedOffer) {
+        throw new AppError('offer_not_found', 'not_found', 'Offer not found', 404);
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_archive',
+        entityType: 'offer',
+        entityId: offer.id,
+        details: JSON.stringify({
+          before: {
+            status: offer.status,
+            archived_at: offer.archived_at ? offer.archived_at.toISOString() : null
+          },
+          after: {
+            status: updatedOffer.status,
+            archived_at: updatedOffer.archived_at ? updatedOffer.archived_at.toISOString() : null
+          }
+        })
+      });
+    });
     return this.getOffer(actor, offer.id);
   }
 
@@ -289,7 +442,33 @@ export class OfferService {
     }
 
     await this.ensureOfferNameAvailable(actor.organizationId, offer.advertiser_id, offer.name, offer.id);
-    await this.repository.updateOfferStatus(offer.id, 'draft', null);
+    await this.repository.withTransaction(async (repository) => {
+      const updatedOffer = await repository.updateOfferStatus(offer.id, 'draft', null);
+
+      if (!updatedOffer) {
+        throw new AppError('offer_not_found', 'not_found', 'Offer not found', 404);
+      }
+
+      await repository.createAuditLog({
+        id: createPublicId('aud'),
+        organizationId: actor.organizationId,
+        actorUserId: actor.user.id,
+        actorMembershipId: actor.membership.id,
+        action: 'offer_restore',
+        entityType: 'offer',
+        entityId: offer.id,
+        details: JSON.stringify({
+          before: {
+            status: offer.status,
+            archived_at: offer.archived_at ? offer.archived_at.toISOString() : null
+          },
+          after: {
+            status: updatedOffer.status,
+            archived_at: updatedOffer.archived_at ? updatedOffer.archived_at.toISOString() : null
+          }
+        })
+      });
+    });
     return this.getOffer(actor, offer.id);
   }
 
@@ -523,4 +702,66 @@ function normalizeEventDefinitions(
     eventName,
     advertiserPayout
   }));
+}
+
+function buildOfferAuditState(
+  offer: OfferWithAdvertiserRecord | {
+    advertiser_id: string;
+    name: string;
+    description: string | null;
+    tracking_slug: string | null;
+    terms: string | null;
+    start_at: Date | null;
+    end_at: Date | null;
+    daily_cap: number | null;
+    monthly_cap: number | null;
+    overall_cap: number | null;
+    status: OfferStatus;
+    archived_at: Date | null;
+  },
+  eventDefinitions: Array<
+    | OfferEventDefinitionRecord
+    | { eventCode: string; eventName: string; advertiserPayout: string }
+  >
+) {
+  return {
+    advertiser_id: offer.advertiser_id,
+    name: offer.name,
+    description: offer.description,
+    tracking_slug: offer.tracking_slug,
+    terms: offer.terms,
+    start_at: offer.start_at ? offer.start_at.toISOString() : null,
+    end_at: offer.end_at ? offer.end_at.toISOString() : null,
+    daily_cap: offer.daily_cap,
+    monthly_cap: offer.monthly_cap,
+    overall_cap: offer.overall_cap,
+    status: offer.status,
+    archived_at: offer.archived_at ? offer.archived_at.toISOString() : null,
+    event_definitions: eventDefinitions.map((definition) => ({
+      event_code: 'event_code' in definition ? definition.event_code : definition.eventCode,
+      event_name: 'event_name' in definition ? definition.event_name : definition.eventName,
+      advertiser_payout:
+        'advertiser_payout' in definition
+          ? definition.advertiser_payout
+          : definition.advertiserPayout
+    }))
+  };
+}
+
+function serializeEventDefinitions(
+  eventDefinitions: Array<
+    | OfferEventDefinitionRecord
+    | { eventCode: string; eventName: string; advertiserPayout: string }
+  >
+) {
+  return JSON.stringify(
+    eventDefinitions.map((definition) => ({
+      event_code: 'event_code' in definition ? definition.event_code : definition.eventCode,
+      event_name: 'event_name' in definition ? definition.event_name : definition.eventName,
+      advertiser_payout:
+        'advertiser_payout' in definition
+          ? definition.advertiser_payout
+          : definition.advertiserPayout
+    }))
+  );
 }

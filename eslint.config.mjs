@@ -1,4 +1,5 @@
 import js from '@eslint/js';
+import nextPlugin from '@next/eslint-plugin-next';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -21,6 +22,20 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    plugins: {
+      '@next/next': nextPlugin
+    },
+    settings: {
+      next: {
+        rootDir: ['apps/web', '.']
+      }
+    },
+    rules: {
+      ...nextPlugin.configs.recommended.rules,
+      ...nextPlugin.configs['core-web-vitals'].rules
+    }
+  },
   {
     files: ['**/*.{js,mjs,ts,tsx}'],
     languageOptions: {

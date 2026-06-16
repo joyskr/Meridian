@@ -1,4 +1,5 @@
 import type { Database, Queryable } from '../../platform/database/database.js';
+import { BillingRepository } from '../billing/billing-repository.js';
 import type {
   MembershipRecord,
   MembershipRole,
@@ -9,9 +10,17 @@ import type {
 export class OrganizationRepository {
   constructor(private readonly database: Database) {}
 
-  async withTransaction<Result>(callback: (repository: OrganizationRepository) => Promise<Result>) {
+  async withTransaction<Result>(
+    callback: (repositories: {
+      organizationRepository: OrganizationRepository;
+      billingRepository: BillingRepository;
+    }) => Promise<Result>
+  ) {
     return this.database.withTransaction((client) =>
-      callback(new OrganizationRepository(transactionalDatabase(client)))
+      callback({
+        organizationRepository: new OrganizationRepository(transactionalDatabase(client)),
+        billingRepository: new BillingRepository(transactionalDatabase(client))
+      })
     );
   }
 

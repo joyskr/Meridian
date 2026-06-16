@@ -1,4 +1,4 @@
-import type { Database } from '../../platform/database/database.js';
+import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   PublisherRecord,
   PublisherStatus,
@@ -8,6 +8,12 @@ import type {
 
 export class PublisherRepository {
   constructor(private readonly database: Database) {}
+
+  async withTransaction<Result>(callback: (repository: PublisherRepository) => Promise<Result>) {
+    return this.database.withTransaction((client) =>
+      callback(new PublisherRepository(transactionalDatabase(client)))
+    );
+  }
 
   async createPublisher(publisher: {
     id: string;
@@ -210,4 +216,51 @@ export class PublisherRepository {
       [organizationId, settings.tier_1, settings.tier_2, settings.tier_3, settings.tier_4]
     );
   }
+
+  async createAuditLog(log: {
+    id: string;
+    organizationId: string;
+    actorUserId: string;
+    actorMembershipId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+    details: string;
+  }) {
+    await this.database.query(
+      `INSERT INTO audit_logs (
+         id,
+         organization_id,
+         actor_user_id,
+         actor_membership_id,
+         action,
+         entity_type,
+         entity_id,
+         details
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        log.id,
+        log.organizationId,
+        log.actorUserId,
+        log.actorMembershipId,
+        log.action,
+        log.entityType,
+        log.entityId,
+        log.details
+      ]
+    );
+  }
+}
+
+function transactionalDatabase(client: Queryable): Database {
+  return {
+    query(queryText, values) {
+      return client.query(queryText, values);
+    },
+    withTransaction() {
+      throw new Error('Nested transactions are not supported in publisher repository');
+    },
+    async close() {}
+  };
 }

@@ -1,6 +1,8 @@
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   PayoutAuditLogRecord,
+  PayoutAdjustmentRecord,
+  PayoutAdjustmentWithRelationsRecord,
   PayoutBatchRecord,
   PayoutBatchSummaryRecord,
   PayoutEligibleConversionRecord,
@@ -261,6 +263,129 @@ export class PayoutRepository {
     return result.rows[0] ?? null;
   }
 
+  async createPayoutAdjustment(adjustment: {
+    id: string;
+    organizationId: string;
+    payoutId: string;
+    batchId: string;
+    conversionId: string;
+    publisherId: string;
+    originalPublisherPayout: string;
+    adjustmentType: 'positive' | 'negative';
+    adjustmentAmount: string;
+    reason: string;
+    createdByMembershipId: string;
+  }) {
+    const result = await this.database.query<PayoutAdjustmentRecord>(
+      `INSERT INTO payout_adjustments (
+         id,
+         organization_id,
+         payout_id,
+         batch_id,
+         conversion_id,
+         publisher_id,
+         original_publisher_payout,
+         adjustment_type,
+         adjustment_amount,
+         reason,
+         created_by_membership_id
+       )
+       VALUES (
+         $1, $2, $3, $4, $5, $6, CAST($7 AS NUMERIC), $8, CAST($9 AS NUMERIC), $10, $11
+       )
+       RETURNING id,
+         organization_id,
+         payout_id,
+         batch_id,
+         conversion_id,
+         publisher_id,
+         original_publisher_payout::text AS original_publisher_payout,
+         adjustment_type,
+         adjustment_amount::text AS adjustment_amount,
+         reason,
+         created_by_membership_id,
+         created_at`,
+      [
+        adjustment.id,
+        adjustment.organizationId,
+        adjustment.payoutId,
+        adjustment.batchId,
+        adjustment.conversionId,
+        adjustment.publisherId,
+        adjustment.originalPublisherPayout,
+        adjustment.adjustmentType,
+        adjustment.adjustmentAmount,
+        adjustment.reason,
+        adjustment.createdByMembershipId
+      ]
+    );
+
+    return result.rows[0];
+  }
+
+  async listAdjustments(
+    organizationId: string,
+    filters: { payoutId?: string; batchId?: string }
+  ) {
+    const values: unknown[] = [organizationId];
+    const whereClauses = ['payout_adjustments.organization_id = $1'];
+
+    if (filters.payoutId) {
+      values.push(filters.payoutId);
+      whereClauses.push(`payout_adjustments.payout_id = $${values.length}`);
+    }
+
+    if (filters.batchId) {
+      values.push(filters.batchId);
+      whereClauses.push(`payout_adjustments.batch_id = $${values.length}`);
+    }
+
+    const result = await this.database.query<PayoutAdjustmentWithRelationsRecord>(
+      `${baseAdjustmentSelect()}
+       WHERE ${whereClauses.join(' AND ')}
+       ORDER BY payout_adjustments.created_at ASC, payout_adjustments.id ASC`,
+      values
+    );
+
+    return result.rows;
+  }
+
+  async findAdjustment(organizationId: string, adjustmentId: string) {
+    const result = await this.database.query<PayoutAdjustmentWithRelationsRecord>(
+      `${baseAdjustmentSelect()}
+       WHERE payout_adjustments.organization_id = $1
+         AND payout_adjustments.id = $2
+       LIMIT 1`,
+      [organizationId, adjustmentId]
+    );
+
+    return result.rows[0] ?? null;
+  }
+
+  async listAdjustmentsByPayoutId(organizationId: string, payoutId: string) {
+    const result = await this.database.query<PayoutAdjustmentRecord>(
+      `SELECT payout_adjustments.id,
+          payout_adjustments.organization_id,
+          payout_adjustments.payout_id,
+          payout_adjustments.batch_id,
+          payout_adjustments.conversion_id,
+          payout_adjustments.publisher_id,
+          payout_adjustments.original_publisher_payout::text AS original_publisher_payout,
+          payout_adjustments.adjustment_type,
+          payout_adjustments.adjustment_amount::text AS adjustment_amount,
+          payout_adjustments.reason,
+          payout_adjustments.created_by_membership_id,
+          payout_adjustments.created_at
+       FROM payout_adjustments
+       WHERE payout_adjustments.organization_id = $1
+         AND payout_adjustments.payout_id = $2
+       ORDER BY payout_adjustments.created_at ASC, payout_adjustments.id ASC`,
+      [organizationId, payoutId]
+    );
+
+    return result.rows;
+  }
+
   async approveBatch(batchId: string, approvedAt: Date) {
     const result = await this.database.query<PayoutBatchRecord>(
       `UPDATE payout_batches
@@ -357,9 +482,24 @@ function baseBatchSummarySelect() {
       payout_batches.updated_at,
       COUNT(payouts.id)::int AS payout_count,
       COALESCE(SUM(payouts.advertiser_payout), 0)::text AS advertiser_payout_total,
-      COALESCE(SUM(payouts.publisher_payout), 0)::text AS publisher_payout_total
+      COALESCE(SUM(payouts.publisher_payout), 0)::text AS original_publisher_total,
+      COALESCE(
+        SUM(
+          payouts.publisher_payout
+          + COALESCE(payout_adjustment_summary.positive_adjustments_total, 0)
+          - COALESCE(payout_adjustment_summary.negative_adjustments_total, 0)
+        ),
+        0
+      )::text AS effective_publisher_total
    FROM payout_batches
-   LEFT JOIN payouts ON payouts.batch_id = payout_batches.id`;
+   LEFT JOIN payouts ON payouts.batch_id = payout_batches.id
+   LEFT JOIN (
+     SELECT payout_id,
+       COALESCE(SUM(CASE WHEN adjustment_type = 'positive' THEN adjustment_amount ELSE 0 END), 0) AS positive_adjustments_total,
+       COALESCE(SUM(CASE WHEN adjustment_type = 'negative' THEN adjustment_amount ELSE 0 END), 0) AS negative_adjustments_total
+     FROM payout_adjustments
+     GROUP BY payout_id
+   ) AS payout_adjustment_summary ON payout_adjustment_summary.payout_id = payouts.id`;
 }
 
 function basePayoutSelect() {
@@ -381,6 +521,8 @@ function basePayoutSelect() {
       payouts.publisher_tier,
       payouts.publisher_tier_percent,
       payouts.assignment_override_amount::text AS assignment_override_amount,
+      (payouts.publisher_payout + COALESCE(payout_adjustment_summary.positive_adjustments_total, 0)
+        - COALESCE(payout_adjustment_summary.negative_adjustments_total, 0))::text AS effective_publisher_payout,
       payouts.created_at,
       payout_batches.status AS batch_status,
       advertisers.name AS advertiser_name,
@@ -390,7 +532,48 @@ function basePayoutSelect() {
    INNER JOIN payout_batches ON payout_batches.id = payouts.batch_id
    INNER JOIN advertisers ON advertisers.id = payouts.advertiser_id
    INNER JOIN offers ON offers.id = payouts.offer_id
-   INNER JOIN publishers ON publishers.id = payouts.publisher_id`;
+   INNER JOIN publishers ON publishers.id = payouts.publisher_id
+   LEFT JOIN (
+     SELECT payout_id,
+       COALESCE(SUM(CASE WHEN adjustment_type = 'positive' THEN adjustment_amount ELSE 0 END), 0) AS positive_adjustments_total,
+       COALESCE(SUM(CASE WHEN adjustment_type = 'negative' THEN adjustment_amount ELSE 0 END), 0) AS negative_adjustments_total
+     FROM payout_adjustments
+     GROUP BY payout_id
+   ) AS payout_adjustment_summary ON payout_adjustment_summary.payout_id = payouts.id`;
+}
+
+function baseAdjustmentSelect() {
+  return `SELECT payout_adjustments.id,
+      payout_adjustments.organization_id,
+      payout_adjustments.payout_id,
+      payout_adjustments.batch_id,
+      payout_adjustments.conversion_id,
+      payout_adjustments.publisher_id,
+      payout_adjustments.original_publisher_payout::text AS original_publisher_payout,
+      payout_adjustments.adjustment_type,
+      payout_adjustments.adjustment_amount::text AS adjustment_amount,
+      payout_adjustments.reason,
+      payout_adjustments.created_by_membership_id,
+      payout_adjustments.created_at,
+      payout_batches.status AS payout_batch_status,
+      advertisers.name AS advertiser_name,
+      offers.name AS offer_name,
+      publishers.name AS publisher_name,
+      (payouts.publisher_payout + COALESCE(payout_adjustment_summary.positive_adjustments_total, 0)
+        - COALESCE(payout_adjustment_summary.negative_adjustments_total, 0))::text AS effective_publisher_payout
+   FROM payout_adjustments
+   INNER JOIN payouts ON payouts.id = payout_adjustments.payout_id
+   INNER JOIN payout_batches ON payout_batches.id = payout_adjustments.batch_id
+   INNER JOIN advertisers ON advertisers.id = payouts.advertiser_id
+   INNER JOIN offers ON offers.id = payouts.offer_id
+   INNER JOIN publishers ON publishers.id = payouts.publisher_id
+   LEFT JOIN (
+     SELECT payout_id,
+       COALESCE(SUM(CASE WHEN adjustment_type = 'positive' THEN adjustment_amount ELSE 0 END), 0) AS positive_adjustments_total,
+       COALESCE(SUM(CASE WHEN adjustment_type = 'negative' THEN adjustment_amount ELSE 0 END), 0) AS negative_adjustments_total
+     FROM payout_adjustments
+     GROUP BY payout_id
+   ) AS payout_adjustment_summary ON payout_adjustment_summary.payout_id = payouts.id`;
 }
 
 function transactionalDatabase(client: Queryable): Database {
