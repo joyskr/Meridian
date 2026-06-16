@@ -49,6 +49,9 @@
   - signup, email verification, login, logout, current-session, and password reset routes implemented in the Node API
   - auth transport contracts added to `packages/contracts`
   - auth unit, integration, and contract coverage added
+  - password-reset delivery now uses an abstract email boundary with `ConsoleEmailService` in non-production and `NoopEmailService` in production
+  - password-reset request now generates a public reset link for delivery while keeping the public API response body enumeration-safe
+  - auth challenge tokens now use `used_at` as the one-time-use marker shared by email verification and password-reset flows
 - Phase 1.2 organization onboarding implemented:
   - organization and membership persistence added
   - session-bound active organization selection added

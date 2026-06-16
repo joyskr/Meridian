@@ -43,6 +43,7 @@
 - [x] Implement email verification flow
 - [x] Implement login and logout flow
 - [x] Implement password reset request and completion flow
+- [x] Implement password-reset infrastructure with abstract email delivery and safe dev/test reset-link exposure
 - [x] Add auth unit and integration tests
 
 ### 1.2 Organization Onboarding

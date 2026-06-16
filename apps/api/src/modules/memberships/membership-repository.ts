@@ -171,7 +171,7 @@ export class MembershipRepository {
     const result = await this.database.query<AuthChallengeRecord>(
       `INSERT INTO auth_challenge_tokens (id, user_id, purpose, token_hash, expires_at)
        VALUES ($1, $2, 'password_reset', $3, $4)
-       RETURNING id, user_id, purpose, token_hash, expires_at, consumed_at, created_at`,
+       RETURNING id, user_id, purpose, token_hash, expires_at, used_at, created_at`,
       [challenge.id, challenge.userId, challenge.tokenHash, challenge.expiresAt]
     );
 

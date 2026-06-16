@@ -90,6 +90,7 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
       const result = await authService.requestPasswordReset(body.email);
 
       maybeAttachDebugToken(response, config, result.rawChallengeToken);
+      maybeAttachDebugLink(response, config, result.resetLink);
 
       response.status(202).json({
         accepted: true
@@ -120,5 +121,15 @@ function maybeAttachDebugToken(
 ) {
   if (config.nodeEnv === 'test' && token) {
     response.setHeader('x-debug-auth-token', token);
+  }
+}
+
+function maybeAttachDebugLink(
+  response: Response,
+  config: RuntimeConfig,
+  link: string | null
+) {
+  if (config.nodeEnv !== 'production' && link) {
+    response.setHeader('x-debug-password-reset-link', link);
   }
 }

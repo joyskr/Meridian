@@ -271,6 +271,243 @@ button {
   padding-top: 1.5rem;
 }
 
+.public-auth {
+  min-height: 100vh;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 16% 12%, rgba(47, 128, 255, 0.3), transparent 28%),
+    radial-gradient(circle at 86% 14%, rgba(10, 74, 168, 0.36), transparent 20%),
+    linear-gradient(180deg, #041127 0%, #061a3d 56%, #06357a 100%);
+}
+
+.public-auth__shell {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 3rem;
+}
+
+.public-auth__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.public-auth__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.public-auth__topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  color: rgba(233, 240, 255, 0.85);
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.public-auth__topbar-actions a:hover {
+  color: white;
+}
+
+.public-auth__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(22rem, 0.92fr);
+  gap: 2rem;
+  align-items: start;
+  margin-top: 3.8rem;
+}
+
+.public-auth__copy {
+  display: grid;
+  gap: 1rem;
+  padding-top: 0.5rem;
+  color: white;
+}
+
+.public-auth__title {
+  margin: 0;
+  color: white;
+  font-family: var(--font-heading);
+  font-size: clamp(2.5rem, 2rem + 2vw, 4.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+
+.public-auth__title span {
+  display: block;
+  color: #3d8cff;
+}
+
+.public-auth__description {
+  max-width: 38rem;
+  color: rgba(232, 241, 255, 0.88);
+  font-size: 1.04rem;
+}
+
+.public-auth__highlights {
+  display: grid;
+  gap: 0.85rem;
+  max-width: 42rem;
+}
+
+.public-auth__feature {
+  display: flex;
+  gap: 0.85rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid rgba(138, 165, 226, 0.2);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+.public-auth__feature-icon {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.75rem;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(47, 128, 255, 0.28), transparent 55%),
+    rgba(47, 128, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(47, 128, 255, 0.16);
+}
+
+.public-auth__feature h2 {
+  margin: 0;
+  color: white;
+  font-size: 0.98rem;
+}
+
+.public-auth__feature p {
+  margin: 0.15rem 0 0;
+  color: rgba(220, 232, 247, 0.72);
+  font-size: 0.9rem;
+}
+
+.public-auth__card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.35rem;
+  border: 1px solid rgba(120, 170, 255, 0.18);
+  border-radius: 1.4rem;
+  background:
+    radial-gradient(circle at top right, rgba(88, 147, 255, 0.16), transparent 30%),
+    linear-gradient(180deg, rgba(6, 20, 45, 0.96), rgba(7, 28, 66, 0.98));
+  box-shadow: 0 28px 60px rgba(1, 14, 35, 0.36);
+  align-self: start;
+}
+
+.public-auth__card-header {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.public-auth__card-header h2 {
+  margin: 0;
+  color: white;
+  font-family: var(--font-heading);
+  font-size: 1.6rem;
+}
+
+.public-auth__card-description {
+  margin: 0;
+  color: rgba(223, 234, 255, 0.76);
+}
+
+.public-auth__inline-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  color: var(--color-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.public-auth__inline-links a:hover {
+  color: var(--color-primary-strong);
+}
+
+.public-auth__helper {
+  margin: 0;
+  color: rgba(223, 234, 255, 0.76);
+  font-size: 0.92rem;
+}
+
+.public-auth__secondary-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.public-auth .form-field > span {
+  color: rgba(242, 247, 255, 0.94);
+}
+
+.public-auth .text-input {
+  border-color: rgba(120, 170, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+}
+
+.public-auth .text-input::placeholder {
+  color: rgba(223, 234, 255, 0.58);
+}
+
+.public-auth .text-input:focus,
+.public-auth .text-area:focus {
+  border-color: rgba(190, 220, 255, 0.7);
+  box-shadow: 0 0 0 4px rgba(119, 168, 255, 0.18);
+}
+
+.public-auth .button {
+  border-color: rgba(225, 236, 255, 0.9);
+  background: #ffffff;
+  color: var(--color-primary-strong);
+  box-shadow: 0 10px 24px rgba(7, 28, 66, 0.18);
+}
+
+.public-auth .button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 1);
+  background: #f7fbff;
+}
+
+.public-auth .button--primary {
+  border-color: rgba(255, 255, 255, 0.95);
+  background: #ffffff;
+  color: var(--color-primary-strong);
+}
+
+.public-auth .button--primary:hover:not(:disabled) {
+  background: #f3f8ff;
+  border-color: rgba(255, 255, 255, 1);
+}
+
+.public-auth .button--ghost {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(190, 220, 255, 0.28);
+  color: white;
+}
+
+.public-auth .button--ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.public-auth .error-banner {
+  border-color: rgba(255, 170, 170, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffd0d0;
+}
+
+.public-auth .success-banner {
+  border-color: rgba(148, 222, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #d7f4ff;
+}
+
 .page-header,
 .hero {
   display: flex;
@@ -2017,6 +2254,10 @@ button {
   .landing-pricing__list {
     grid-template-columns: 1fr;
   }
+
+  .public-auth__grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {
@@ -2076,6 +2317,19 @@ button {
 
   .landing-hero__copy h1 {
     font-size: clamp(2.25rem, 12vw, 3.8rem);
+  }
+
+  .public-auth__grid {
+    margin-top: 2rem;
+  }
+
+  .public-auth__topbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .public-auth__title {
+    font-size: clamp(2.3rem, 8vw, 3.8rem);
   }
 
   .landing-cta {
@@ -2145,5 +2399,24 @@ button {
 
   .landing-support__grid {
     grid-template-columns: 1fr;
+  }
+
+  .public-auth__inline-links,
+  .public-auth__secondary-actions {
+    width: 100%;
+  }
+
+  .public-auth__inline-links {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .public-auth__inline-links a,
+  .public-auth__secondary-actions .button {
+    width: 100%;
+  }
+
+  .public-auth__card {
+    padding: 1.15rem;
   }
 }

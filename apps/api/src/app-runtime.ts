@@ -3,6 +3,7 @@ import { readRuntimeConfig, type RuntimeConfig } from './platform/config/env.js'
 import { createDatabase } from './platform/database/database.js';
 import { createPool } from './platform/database/create-pool.js';
 import { runMigrations } from './platform/database/migrate.js';
+import { createEmailService } from './platform/email/email-service.js';
 import { AuthRepository } from './modules/auth/auth-repository.js';
 import { AuthService } from './modules/auth/auth-service.js';
 import { AdvertiserRepository } from './modules/advertisers/advertiser-repository.js';
@@ -65,7 +66,8 @@ export async function createRuntime(options: {
   }
 
   const authRepository = new AuthRepository(database);
-  const authService = new AuthService(authRepository, config);
+  const emailService = createEmailService(config);
+  const authService = new AuthService(authRepository, config, emailService);
   const advertiserRepository = new AdvertiserRepository(database);
   const advertiserService = new AdvertiserService(advertiserRepository);
   const auditRepository = new AuditRepository(database);

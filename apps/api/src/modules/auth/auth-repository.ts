@@ -80,7 +80,7 @@ export class AuthRepository {
     const result = await this.database.query<AuthChallengeRecord>(
       `INSERT INTO auth_challenge_tokens (id, user_id, purpose, token_hash, expires_at)
        VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, user_id, purpose, token_hash, expires_at, consumed_at, created_at`,
+       RETURNING id, user_id, purpose, token_hash, expires_at, used_at, created_at`,
       [challenge.id, challenge.userId, challenge.purpose, challenge.tokenHash, challenge.expiresAt]
     );
 
@@ -89,11 +89,11 @@ export class AuthRepository {
 
   async findActiveChallengeByToken(tokenHash: string, purpose: AuthChallengePurpose) {
     const result = await this.database.query<AuthChallengeRecord>(
-      `SELECT id, user_id, purpose, token_hash, expires_at, consumed_at, created_at
+      `SELECT id, user_id, purpose, token_hash, expires_at, used_at, created_at
        FROM auth_challenge_tokens
        WHERE token_hash = $1
          AND purpose = $2
-         AND consumed_at IS NULL
+         AND used_at IS NULL
          AND expires_at > NOW()`,
       [tokenHash, purpose]
     );
@@ -101,22 +101,28 @@ export class AuthRepository {
     return result.rows[0] ?? null;
   }
 
-  async consumeChallenge(challengeId: string) {
-    await this.database.query(
+  async claimActiveChallengeByToken(tokenHash: string, purpose: AuthChallengePurpose) {
+    const result = await this.database.query<AuthChallengeRecord>(
       `UPDATE auth_challenge_tokens
-       SET consumed_at = NOW()
-       WHERE id = $1`,
-      [challengeId]
+       SET used_at = NOW()
+       WHERE token_hash = $1
+         AND purpose = $2
+         AND used_at IS NULL
+         AND expires_at > NOW()
+       RETURNING id, user_id, purpose, token_hash, expires_at, used_at, created_at`,
+      [tokenHash, purpose]
     );
+
+    return result.rows[0] ?? null;
   }
 
-  async consumeChallengesForUser(userId: string, purpose: AuthChallengePurpose) {
+  async markChallengesUsedForUser(userId: string, purpose: AuthChallengePurpose) {
     await this.database.query(
       `UPDATE auth_challenge_tokens
-       SET consumed_at = NOW()
+       SET used_at = NOW()
        WHERE user_id = $1
          AND purpose = $2
-         AND consumed_at IS NULL`,
+         AND used_at IS NULL`,
       [userId, purpose]
     );
   }
@@ -180,7 +186,7 @@ export class AuthRepository {
 
   async latestChallengeForUser(userId: string, purpose: AuthChallengePurpose) {
     const result = await this.database.query<AuthChallengeRecord>(
-      `SELECT id, user_id, purpose, token_hash, expires_at, consumed_at, created_at
+      `SELECT id, user_id, purpose, token_hash, expires_at, used_at, created_at
        FROM auth_challenge_tokens
        WHERE user_id = $1
          AND purpose = $2

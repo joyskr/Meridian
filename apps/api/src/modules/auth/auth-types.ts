@@ -26,6 +26,6 @@ export type AuthChallengeRecord = {
   purpose: AuthChallengePurpose;
   token_hash: string;
   expires_at: Date;
-  consumed_at: Date | null;
+  used_at: Date | null;
   created_at: Date;
 };

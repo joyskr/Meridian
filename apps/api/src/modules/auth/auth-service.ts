@@ -1,5 +1,6 @@
 import { compare, hash } from 'bcryptjs';
 import { AppError } from '../../platform/http/shared-error.js';
+import type { EmailService } from '../../platform/email/email-service.js';
 import { createPublicId } from '../../platform/security/ids.js';
 import { createOpaqueToken, hashOpaqueToken } from '../../platform/security/token.js';
 import type { RuntimeConfig } from '../../platform/config/env.js';
@@ -14,7 +15,8 @@ export type AuthenticatedActor = {
 export class AuthService {
   constructor(
     private readonly repository: AuthRepository,
-    private readonly config: RuntimeConfig
+    private readonly config: RuntimeConfig,
+    private readonly emailService: EmailService
   ) {}
 
   async signUp(email: string, password: string) {
@@ -37,7 +39,7 @@ export class AuthService {
         password_hash: passwordHash
       });
 
-      await transactionalRepository.consumeChallengesForUser(createdUser.id, 'email_verification');
+      await transactionalRepository.markChallengesUsedForUser(createdUser.id, 'email_verification');
       await transactionalRepository.createChallenge({
         id: createPublicId('tok'),
         userId: createdUser.id,
@@ -61,14 +63,21 @@ export class AuthService {
 
   async verifyEmail(token: string) {
     const tokenHash = hashOpaqueToken(token, this.config.sessionSecret);
-    const challenge = await this.repository.findActiveChallengeByToken(tokenHash, 'email_verification');
-
-    if (!challenge) {
-      throw new AppError('invalid_or_expired_token', 'authentication', 'Verification token is invalid or expired', 401);
-    }
-
     const user = await this.repository.withTransaction(async (transactionalRepository) => {
-      await transactionalRepository.consumeChallenge(challenge.id);
+      const challenge = await transactionalRepository.claimActiveChallengeByToken(
+        tokenHash,
+        'email_verification'
+      );
+
+      if (!challenge) {
+        throw new AppError(
+          'invalid_or_expired_token',
+          'authentication',
+          'Verification token is invalid or expired',
+          401
+        );
+      }
+
       const verifiedUser = await transactionalRepository.markEmailVerified(challenge.user_id);
 
       if (!verifiedUser) {
@@ -165,16 +174,19 @@ export class AuthService {
       return {
         accepted: true as const,
         rawChallengeToken: null,
-        challenge: null
+        challenge: null,
+        resetLink: null
       };
     }
 
     const rawChallengeToken = createOpaqueToken();
     const tokenHash = hashOpaqueToken(rawChallengeToken, this.config.sessionSecret);
     const expiresAt = addMinutes(new Date(), this.config.passwordResetTtlMinutes);
+    const resetLink = new URL('/reset-password', this.config.webOrigin);
+    resetLink.searchParams.set('token', rawChallengeToken);
 
     await this.repository.withTransaction(async (transactionalRepository) => {
-      await transactionalRepository.consumeChallengesForUser(user.id, 'password_reset');
+      await transactionalRepository.markChallengesUsedForUser(user.id, 'password_reset');
       await transactionalRepository.createChallenge({
         id: createPublicId('tok'),
         userId: user.id,
@@ -184,27 +196,42 @@ export class AuthService {
       });
     });
 
+    const delivery = await this.emailService.sendPasswordResetEmail({
+      to: user.email,
+      resetLink: resetLink.toString(),
+      expiresAt
+    });
+
     return {
       accepted: true as const,
       challenge: {
         purpose: 'password_reset' as const,
         expires_at: expiresAt.toISOString()
       },
-      rawChallengeToken
+      rawChallengeToken,
+      resetLink: delivery.debugLink
     };
   }
 
   async resetPassword(token: string, password: string) {
     const tokenHash = hashOpaqueToken(token, this.config.sessionSecret);
-    const challenge = await this.repository.findActiveChallengeByToken(tokenHash, 'password_reset');
-
-    if (!challenge) {
-      throw new AppError('invalid_or_expired_token', 'authentication', 'Password reset token is invalid or expired', 401);
-    }
 
     const passwordHash = await hash(password, 12);
     const user = await this.repository.withTransaction(async (transactionalRepository) => {
-      await transactionalRepository.consumeChallenge(challenge.id);
+      const challenge = await transactionalRepository.claimActiveChallengeByToken(
+        tokenHash,
+        'password_reset'
+      );
+
+      if (!challenge) {
+        throw new AppError(
+          'invalid_or_expired_token',
+          'authentication',
+          'Password reset token is invalid or expired',
+          401
+        );
+      }
+
       const updatedUser = await transactionalRepository.updatePassword(challenge.user_id, passwordHash);
 
       if (!updatedUser) {

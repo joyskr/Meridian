@@ -91,7 +91,16 @@ const SECONDARY_NAV: NavItem[] = [
   }
 ];
 
-const PUBLIC_ROUTES = ['/', '/login', '/register', '/resources', '/support'];
+const PUBLIC_ROUTES = [
+  '/',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/resources',
+  '/support'
+];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
