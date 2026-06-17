@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CurrentOrganizationResponse } from '@meridian/contracts';
 import { apiFetch } from '../lib/api';
+import { OpsShell } from './OpsShell';
 
 type SessionResponse = {
   user: {
@@ -107,9 +108,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const [organization, setOrganization] = useState<CurrentOrganizationResponse | null>(null);
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname ?? '/');
+  const isInternalRoute = pathname?.startsWith('/internal') ?? false;
 
   useEffect(() => {
-    if (isPublicRoute) {
+    if (isPublicRoute || isInternalRoute) {
       return;
     }
 
@@ -143,10 +145,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [isPublicRoute]);
+  }, [isPublicRoute, isInternalRoute]);
 
   if (isPublicRoute) {
     return <div className="public-app">{children}</div>;
+  }
+
+  if (isInternalRoute) {
+    return <OpsShell>{children}</OpsShell>;
   }
 
   const currentNav = useMemo(

@@ -1,6 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createRuntime } from './app-runtime.js';
 import { createApp } from './platform/http/create-app.js';
 import { createLogger } from './platform/logging/logger.js';
+
+loadLocalEnvFiles();
 
 const logger = createLogger('api');
 
@@ -30,3 +34,45 @@ bootstrap().catch((error: Error) => {
   });
   process.exitCode = 1;
 });
+
+function loadLocalEnvFiles() {
+  const cwd = process.cwd();
+  for (const fileName of ['.env', '.env.local']) {
+    const path = resolve(cwd, fileName);
+    if (!existsSync(path)) {
+      continue;
+    }
+
+    const contents = readFileSync(path, 'utf8');
+    for (const line of contents.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) {
+        continue;
+      }
+
+      const equalsIndex = trimmed.indexOf('=');
+      if (equalsIndex <= 0) {
+        continue;
+      }
+
+      const key = trimmed.slice(0, equalsIndex).trim();
+      if (!key || process.env[key] !== undefined) {
+        continue;
+      }
+
+      const value = unquote(trimmed.slice(equalsIndex + 1).trim());
+      process.env[key] = value;
+    }
+  }
+}
+
+function unquote(value: string) {
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1);
+  }
+
+  return value;
+}

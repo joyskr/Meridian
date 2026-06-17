@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { PublicAuthLayout } from '../../components/PublicAuthLayout';
 import { getErrorMessage, apiFetch } from '../../lib/api';
+import { resolvePostLoginDestination } from '../../lib/post-login-routing';
 
 type LoginResponse = {
   user: {
@@ -51,8 +52,17 @@ export function LoginClient() {
         body: JSON.stringify({ email, password })
       });
 
-      setSuccess(`Signed in as ${response.user.email}. Redirecting to onboarding.`);
-      router.push('/onboarding');
+      const destination = await resolvePostLoginDestination({
+        baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001',
+        email: response.user.email,
+        platformAdminEmails: process.env.NEXT_PUBLIC_PLATFORM_ADMIN_EMAILS ?? ''
+      });
+      setSuccess(
+        destination === '/internal'
+          ? `Signed in as ${response.user.email}. Redirecting to the Ops console.`
+          : `Signed in as ${response.user.email}. Redirecting to onboarding.`
+      );
+      router.push(destination);
       router.refresh();
     } catch (submitError) {
       setError(getErrorMessage(submitError));

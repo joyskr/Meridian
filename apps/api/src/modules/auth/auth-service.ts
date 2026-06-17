@@ -31,6 +31,8 @@ export class AuthService {
     const verificationToken = createOpaqueToken();
     const verificationTokenHash = hashOpaqueToken(verificationToken, this.config.sessionSecret);
     const expiresAt = addHours(new Date(), this.config.emailVerificationTtlHours);
+    const verificationLink = new URL('/verify-email', this.config.webOrigin);
+    verificationLink.searchParams.set('token', verificationToken);
 
     const user = await this.repository.withTransaction(async (transactionalRepository) => {
       const createdUser = await transactionalRepository.createUser({
@@ -51,13 +53,20 @@ export class AuthService {
       return createdUser;
     });
 
+    const delivery = await this.emailService.sendVerificationEmail({
+      to: user.email,
+      verificationLink: verificationLink.toString(),
+      expiresAt
+    });
+
     return {
       user: presentUser(user),
       challenge: {
         purpose: 'email_verification' as const,
         expires_at: expiresAt.toISOString()
       },
-      rawChallengeToken: verificationToken
+      rawChallengeToken: verificationToken,
+      verificationLink: delivery.debugLink
     };
   }
 

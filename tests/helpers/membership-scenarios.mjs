@@ -7,7 +7,9 @@ export async function createVerifiedUser(context, email, password = 'Password123
     password
   });
 
-  const verificationToken = signUpResponse.headers['x-debug-auth-token'];
+  const verificationToken = readTokenFromVerificationLink(
+    signUpResponse.headers['x-debug-verification-link'] ?? signUpResponse.headers['x-debug-auth-token']
+  );
 
   await request(context.app).post('/auth/verify-email').send({
     token: verificationToken
@@ -94,4 +96,21 @@ function readSessionToken(setCookieHeaders, cookieName) {
 
   const match = cookieHeader.match(new RegExp(`^${cookieName}=([^;]+)`));
   return match?.[1] ?? null;
+}
+
+function readTokenFromVerificationLink(value) {
+  if (!value) {
+    return null;
+  }
+
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  try {
+    const url = new URL(value);
+    return url.searchParams.get('token');
+  } catch {
+    return value;
+  }
 }

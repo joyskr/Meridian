@@ -20,6 +20,7 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
       const result = await authService.signUp(body.email, body.password);
 
       maybeAttachDebugToken(response, config, result.rawChallengeToken);
+      maybeAttachDebugLink(response, config, 'x-debug-verification-link', result.verificationLink);
 
       response.status(201).json({
         user: result.user,
@@ -90,7 +91,7 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
       const result = await authService.requestPasswordReset(body.email);
 
       maybeAttachDebugToken(response, config, result.rawChallengeToken);
-      maybeAttachDebugLink(response, config, result.resetLink);
+      maybeAttachDebugLink(response, config, 'x-debug-password-reset-link', result.resetLink);
 
       response.status(202).json({
         accepted: true
@@ -114,22 +115,19 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
   return authRouter;
 }
 
-function maybeAttachDebugToken(
-  response: Response,
-  config: RuntimeConfig,
-  token: string | null
-) {
-  if (config.nodeEnv === 'test' && token) {
-    response.setHeader('x-debug-auth-token', token);
-  }
-}
-
 function maybeAttachDebugLink(
   response: Response,
   config: RuntimeConfig,
+  headerName: string,
   link: string | null
 ) {
   if (config.nodeEnv !== 'production' && link) {
-    response.setHeader('x-debug-password-reset-link', link);
+    response.setHeader(headerName, link);
+  }
+}
+
+function maybeAttachDebugToken(response: Response, config: RuntimeConfig, token: string | null) {
+  if (config.nodeEnv === 'test' && token) {
+    response.setHeader('x-debug-auth-token', token);
   }
 }

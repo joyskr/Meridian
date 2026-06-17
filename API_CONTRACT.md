@@ -264,6 +264,8 @@
   - `challenge.expires_at`
 - Failure notes:
   - may return HTTP `429` when auth-route rate limits are exceeded
+- Implementation notes:
+  - non-production environments may expose a `x-debug-verification-link` response header for local verification only
 - Status: implemented
 
 ### `POST /auth/verify-email`
@@ -3594,6 +3596,7 @@
 - Contract changes require coordinated updates to `DECISIONS.md`, `PROJECT_CONTEXT.md`, and `TODO.md` when they affect project state
 - `GET /health` and `GET /ready` are implemented and covered by Phase 0 bootstrap tests
 - In `NODE_ENV=test`, auth challenge routes expose `x-debug-auth-token` for automated verification only
+- In non-production environments, auth challenge requests may expose `x-debug-verification-link` for local verification only
 - In non-production environments, password-reset request responses may expose `x-debug-password-reset-link` for local verification only
 - Auth session listing, session revocation by identifier, and change-password remain contract-defined but unimplemented until a later approved auth slice
 - Active organization selection is stored on the authenticated session, but tenant access remains valid only when a membership links the session user to that organization

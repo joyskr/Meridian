@@ -11,7 +11,9 @@ try {
     password: 'Password123!'
   });
 
-  const verificationToken = signUpResponse.headers['x-debug-auth-token'];
+  const verificationToken = new URL(
+    signUpResponse.headers['x-debug-verification-link']
+  ).searchParams.get('token');
   await request(context.app).post('/auth/verify-email').send({
     token: verificationToken
   });

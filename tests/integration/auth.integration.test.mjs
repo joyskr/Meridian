@@ -16,7 +16,9 @@ try {
   assert.equal(signUpResponse.body.user.email_verified, false);
   assert.equal(signUpResponse.body.challenge.purpose, 'email_verification');
 
-  const verificationToken = signUpResponse.headers['x-debug-auth-token'];
+  const verificationToken = new URL(
+    signUpResponse.headers['x-debug-verification-link']
+  ).searchParams.get('token');
   assert.equal(typeof verificationToken, 'string');
 
   const verifyResponse = await request(context.app).post('/auth/verify-email').send({

@@ -15,7 +15,9 @@ try {
   assert.deepEqual(Object.keys(signUpResponse.body.user).sort(), ['created_at', 'email', 'email_verified', 'id']);
   assert.deepEqual(Object.keys(signUpResponse.body.challenge).sort(), ['expires_at', 'purpose']);
 
-  const verificationToken = signUpResponse.headers['x-debug-auth-token'];
+  const verificationToken = new URL(
+    signUpResponse.headers['x-debug-verification-link']
+  ).searchParams.get('token');
   const verifyResponse = await request(context.app).post('/auth/verify-email').send({
     token: verificationToken
   });
