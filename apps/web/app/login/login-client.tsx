@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { PublicAuthLayout } from '../../components/PublicAuthLayout';
-import { getErrorMessage, apiFetch } from '../../lib/api';
+import { getErrorMessage, apiFetch, getApiBaseUrl } from '../../lib/api';
 import { resolvePostLoginDestination } from '../../lib/post-login-routing';
 
 type LoginResponse = {
@@ -53,7 +53,7 @@ export function LoginClient() {
       });
 
       const destination = await resolvePostLoginDestination({
-        baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001',
+        baseUrl: getApiBaseUrl(),
         email: response.user.email,
         platformAdminEmails: process.env.NEXT_PUBLIC_PLATFORM_ADMIN_EMAILS ?? ''
       });
