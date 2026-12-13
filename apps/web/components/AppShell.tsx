@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CurrentOrganizationResponse } from '@meridian/contracts';
 import { apiFetch } from '../lib/api';
@@ -155,12 +155,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <OpsShell>{children}</OpsShell>;
   }
 
-  const currentNav = useMemo(
-    () =>
-      [...PRIMARY_NAV, ...SECONDARY_NAV].find((item) =>
-        item.href ? matchesPath(pathname, item.href) : false
-      ),
-    [pathname]
+  const currentNav = [...PRIMARY_NAV, ...SECONDARY_NAV].find((item) =>
+    item.href ? matchesPath(pathname, item.href) : false
   );
 
   return (

@@ -303,6 +303,7 @@
 - [x] Configure Netlify frontend and Railway API deployment settings
 - [x] Remove the fixed API hostname from Netlify builds
 - [x] Normalize API URLs for login and subsequent requests
+- [x] Keep hooks consistent across login navigation and proxy session requests through the frontend origin
 - [x] Configure production CORS allowlist for `meridian.rovminds.com` and `track.meridian.rovminds.com`
 - [ ] Run end-to-end bootstrap and staging verification checklist
 
