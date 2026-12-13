@@ -22,7 +22,11 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
       maybeAttachDebugToken(response, config, result.rawChallengeToken);
       maybeAttachDebugLink(response, config, 'x-debug-verification-link', result.verificationLink);
 
+      if (result.debugSignupLink) {
+        response.setHeader('Cache-Control', 'no-store');
+      }
       response.status(201).json({
+        debugVerificationLink: result.debugSignupLink,
         user: result.user,
         challenge: result.challenge
       });

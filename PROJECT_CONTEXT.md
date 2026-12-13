@@ -51,6 +51,7 @@
   - auth unit, integration, and contract coverage added
   - signup email verification and password-reset delivery now use an abstract email boundary with `ConsoleEmailService` in non-production and `NoopEmailService` in production
   - signup verification and password-reset requests now generate public delivery links while keeping the public API response bodies enumeration-safe
+  - For private staging only, set `APP_ENV=staging`, `ENABLE_DEBUG_EMAIL_LINKS=true` and `DEBUG_EMAIL_ALLOWLIST` (comma-separated disposable addresses). Keep `NODE_ENV=production`, use a separate database and set `WEB_ORIGIN` to the staging frontend. Anyone registering an unused allowlisted address can verify it. Platform admins are excluded. Disable the flag after testing.
   - auth challenge tokens now use `used_at` as the one-time-use marker shared by email verification and password-reset flows
   - private Platform Admin operator accounts are seeded with a private script that creates verified users without going through the public signup flow
 - Phase 1.2 organization onboarding implemented:

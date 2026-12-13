@@ -66,7 +66,10 @@ export class AuthService {
         expires_at: expiresAt.toISOString()
       },
       rawChallengeToken: verificationToken,
-      verificationLink: delivery.debugLink
+      verificationLink: delivery.debugLink,
+      debugSignupLink: this.config.debugSignupEmails.includes(user.email)
+        ? verificationLink.toString()
+        : undefined
     };
   }
 

@@ -7,6 +7,7 @@ import { PublicAuthLayout } from '../../components/PublicAuthLayout';
 import { apiFetch, getErrorMessage } from '../../lib/api';
 
 type RegisterResponse = {
+  debugVerificationLink?: string;
   user: {
     email: string;
   };
@@ -51,9 +52,14 @@ export function RegisterClient() {
         body: JSON.stringify({ email, password })
       });
 
-      setSuccess(
-        `Account created for ${response.user.email}. Check your email to verify the account.`
-      );
+      if (response.debugVerificationLink) {
+        console.info('[Meridian] Verification link', response.debugVerificationLink);
+        setSuccess('Test account created. Open the browser console for your verification link.');
+      } else {
+        setSuccess(
+          `Account created for ${response.user.email}. Check your email to verify the account.`
+        );
+      }
       router.refresh();
     } catch (submitError) {
       setError(getErrorMessage(submitError));

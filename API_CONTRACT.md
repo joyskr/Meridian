@@ -266,6 +266,7 @@
   - may return HTTP `429` when auth-route rate limits are exceeded
 - Implementation notes:
   - non-production environments may expose a `x-debug-verification-link` response header for local verification only
+  - Isolated staging signup may return `debugVerificationLink` for an allowlisted test address. The registration page prints it in the browser console. Never share this single-use link.
 - Status: implemented
 
 ### `POST /auth/verify-email`

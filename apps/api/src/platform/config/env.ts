@@ -5,6 +5,9 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().optional(),
   WEB_ORIGIN: z.string().min(1).default('http://localhost:3000'),
   CORS_ALLOWED_ORIGINS: z.string().optional(),
+  APP_ENV: z.string().optional(),
+  ENABLE_DEBUG_EMAIL_LINKS: z.string().optional(),
+  DEBUG_EMAIL_ALLOWLIST: z.string().optional(),
   PLATFORM_ADMIN_EMAILS: z.string().optional(),
   DATABASE_URL: z.string().min(1).default('postgresql://user:password@localhost:5432/meridian'),
   SESSION_SECRET: z.string().min(16).default('replace-in-runtime'),
@@ -27,6 +30,7 @@ export type RuntimeConfig = {
   apiPort: number;
   webOrigin: string;
   corsAllowedOrigins: string[];
+  debugSignupEmails: string[];
   platformAdminEmails: string[];
   databaseUrl: string;
   sessionSecret: string;
@@ -58,6 +62,12 @@ export function readRuntimeConfig(overrides: Partial<Record<keyof z.infer<typeof
     apiPort,
     webOrigin: parsed.WEB_ORIGIN,
     corsAllowedOrigins,
+    debugSignupEmails:
+      parsed.APP_ENV === 'staging' && parsed.ENABLE_DEBUG_EMAIL_LINKS === 'true'
+        ? parseEmailList(parsed.DEBUG_EMAIL_ALLOWLIST ?? '').filter(
+            (email) => !platformAdminEmails.includes(email)
+          )
+        : [],
     platformAdminEmails,
     databaseUrl: parsed.DATABASE_URL,
     sessionSecret: parsed.SESSION_SECRET,

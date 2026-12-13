@@ -45,6 +45,7 @@
 - [x] Implement password reset request and completion flow
 - [x] Implement password-reset infrastructure with abstract email delivery and safe dev/test reset-link exposure
 - [x] Implement email verification delivery with abstract email delivery and safe dev/test verification-link exposure
+- [x] Support opt-in browser console verification for isolated staging signups
 - [x] Add auth unit and integration tests
 - [x] Add private Platform Admin seed utility for verified operator accounts
 
