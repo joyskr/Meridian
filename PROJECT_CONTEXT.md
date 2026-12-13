@@ -485,7 +485,7 @@
   - billing, audit, and internal operations screens refactored onto the shared UI primitives
   - global web styling standardized for spacing, cards, typography, tables, buttons, and responsive desktop/tablet behavior
   - the Next.js ESLint plugin warning is now resolved and `npm run build` completes cleanly
-- Deployment settings were added for Netlify frontend hosting and Railway API hosting
+- Netlify builds read `NEXT_PUBLIC_API_BASE_URL` from the site environment. Set it to the API origin without a trailing slash and rebuild after changes.
 - The API now falls back to Railway's injected `PORT` so production health checks can bind correctly
 - Phase 7.2 payout adjustment architecture has been reviewed and frozen as append-only payout correction records
 - Waiting for review before Phase 11.2 implementation
