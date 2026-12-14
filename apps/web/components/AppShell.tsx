@@ -138,6 +138,7 @@ const PUBLIC_ROUTES = [
 ];
 
 export const WorkspaceContext = createContext<{
+  setOrganization?: (value: CurrentOrganizationResponse | null) => void;
   organization: CurrentOrganizationResponse | null;
   status: 'loading' | 'ready' | 'error';
 }>({ organization: null, status: 'loading' });
@@ -298,7 +299,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="app-shell__main">
-          <WorkspaceContext.Provider value={{ organization, status }}>
+          <WorkspaceContext.Provider
+            value={{ organization, status, setOrganization }}
+          >
             {children}
           </WorkspaceContext.Provider>
         </main>

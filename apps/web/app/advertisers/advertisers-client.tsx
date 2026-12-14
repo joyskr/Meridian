@@ -1,5 +1,6 @@
 'use client';
 
+import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
   Advertiser,
@@ -7,15 +8,9 @@ import type {
   CreateAdvertiserRequest,
   CurrentOrganizationResponse,
   ListAdvertisersResponse,
-  UpdateAdvertiserRequest
+  UpdateAdvertiserRequest,
 } from '@meridian/contracts';
 import { apiFetch, getErrorMessage } from '../../lib/api';
-
-type SessionResponse = {
-  user: {
-    email: string;
-  };
-};
 
 type AdvertiserFormState = {
   name: string;
@@ -30,19 +25,29 @@ const EMPTY_FORM: AdvertiserFormState = {
   website_url: '',
   primary_contact_name: '',
   primary_contact_email: '',
-  notes: ''
+  notes: '',
 };
 
-const STATUS_OPTIONS: Array<'active' | 'archived' | 'all'> = ['active', 'archived', 'all'];
+const STATUS_OPTIONS: Array<'active' | 'archived' | 'all'> = [
+  'active',
+  'archived',
+  'all',
+];
 
 export function AdvertisersClient() {
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [currentOrganization, setCurrentOrganization] = useState<CurrentOrganizationResponse | null>(null);
-  const [advertisers, setAdvertisers] = useState<ListAdvertisersResponse['advertisers']>([]);
-  const [selectedAdvertiser, setSelectedAdvertiser] = useState<AdvertiserDetailResponse | null>(null);
+  const [editor, setEditor] = useState<Editor>(null);
+  const [currentOrganization, setCurrentOrganization] =
+    useState<CurrentOrganizationResponse | null>(null);
+  const [advertisers, setAdvertisers] = useState<
+    ListAdvertisersResponse['advertisers']
+  >([]);
+  const [selectedAdvertiser, setSelectedAdvertiser] =
+    useState<AdvertiserDetailResponse | null>(null);
   const [createForm, setCreateForm] = useState<AdvertiserFormState>(EMPTY_FORM);
   const [editForm, setEditForm] = useState<AdvertiserFormState>(EMPTY_FORM);
-  const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active');
+  const [statusFilter, setStatusFilter] = useState<
+    'active' | 'archived' | 'all'
+  >('active');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,12 +64,9 @@ export function AdvertisersClient() {
     setError(null);
 
     try {
-      const [sessionResponse, currentResponse] = await Promise.all([
-        apiFetch<SessionResponse>('/auth/session'),
-        apiFetch<CurrentOrganizationResponse>('/organizations/current')
-      ]);
-
-      setSessionEmail(sessionResponse.user.email);
+      const currentResponse = await apiFetch<CurrentOrganizationResponse>(
+        '/organizations/current'
+      );
       setCurrentOrganization(currentResponse);
       setStatusFilter(nextStatusFilter);
 
@@ -95,7 +97,6 @@ export function AdvertisersClient() {
         setEditForm(EMPTY_FORM);
       }
     } catch (requestError) {
-      setSessionEmail(null);
       setCurrentOrganization(null);
       setAdvertisers([]);
       setSelectedAdvertiser(null);
@@ -116,6 +117,7 @@ export function AdvertisersClient() {
       );
       setSelectedAdvertiser(detailResponse);
       setEditForm(toFormState(detailResponse.advertiser));
+      setEditor('detail');
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -129,13 +131,17 @@ export function AdvertisersClient() {
     setError(null);
 
     try {
-      const response = await apiFetch<AdvertiserDetailResponse>('/advertisers', {
-        method: 'POST',
-        body: JSON.stringify(toRequestPayload(createForm))
-      });
+      const response = await apiFetch<AdvertiserDetailResponse>(
+        '/advertisers',
+        {
+          method: 'POST',
+          body: JSON.stringify(toRequestPayload(createForm)),
+        }
+      );
 
       setCreateForm(EMPTY_FORM);
       await loadAdvertiserState(statusFilter, response.advertiser.id);
+      setEditor(null);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -158,7 +164,7 @@ export function AdvertisersClient() {
         `/advertisers/${selectedAdvertiser.advertiser.id}`,
         {
           method: 'PATCH',
-          body: JSON.stringify(toRequestPayload(editForm))
+          body: JSON.stringify(toRequestPayload(editForm)),
         }
       );
 
@@ -187,7 +193,7 @@ export function AdvertisersClient() {
           : `/advertisers/${selectedAdvertiser.advertiser.id}/archive`;
 
       const response = await apiFetch<AdvertiserDetailResponse>(path, {
-        method: 'POST'
+        method: 'POST',
       });
 
       setSelectedAdvertiser(response);
@@ -202,189 +208,173 @@ export function AdvertisersClient() {
 
   const currentRole = currentOrganization?.membership?.role ?? null;
   const canManageAdvertisers =
-    currentRole === 'owner' || currentRole === 'admin' || currentRole === 'manager';
+    currentRole === 'owner' ||
+    currentRole === 'admin' ||
+    currentRole === 'manager';
 
   return (
-    <main className="page-shell">
-      <section className="hero">
-        <div className="hero__content">
-          <p className="hero__eyebrow">Phase 3.2</p>
-          <h1 className="hero__title">Advertiser records.</h1>
-          <p className="hero__copy">
-            Advertisers are tenant-scoped master records managed through the Node API. The
-            frontend presents list, create, edit, archive, and restore flows against the approved
-            advertiser contract without moving business logic into Next.js.
-          </p>
-
-          <div className="panel-grid">
-            <article className="panel">
-              <h2>Session</h2>
-              {loading ? <p>Loading session...</p> : <p>{sessionEmail ?? 'No authenticated API session.'}</p>}
-              <p className="panel__muted">Current role: {currentRole ?? 'No active organization'}</p>
-            </article>
-
-            <article className="panel">
-              <h2>Current Organization</h2>
-              {loading ? <p>Loading organization...</p> : null}
-              {!loading && currentOrganization?.organization ? (
-                <>
-                  <p>{currentOrganization.organization.name}</p>
-                  <p className="panel__muted">
-                    Advertiser writes: {canManageAdvertisers ? 'manager+' : 'read-only'}
-                  </p>
-                </>
-              ) : null}
-              {!loading && !currentOrganization?.organization ? (
-                <p className="panel__muted">Select or create an organization before managing advertisers.</p>
-              ) : null}
-            </article>
-          </div>
-
-          <div className="panel-grid">
-            <article className="panel">
-              <h2>Advertisers</h2>
-              <label className="form-field">
-                <span>Status filter</span>
-                <select
-                  className="text-input"
-                  value={statusFilter}
-                  disabled={loading || submitting}
-                  onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-                    void loadAdvertiserState(event.target.value as 'active' | 'archived' | 'all')
-                  }
-                >
-                  {STATUS_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {loading ? <p>Loading advertisers...</p> : null}
-              {!loading && advertisers.length === 0 ? (
-                <p className="panel__muted">No advertisers match the current filter.</p>
-              ) : null}
-              {!loading && advertisers.length > 0 ? (
-                <div className="organization-list">
-                  {advertisers.map((advertiser) => (
-                    <button
-                      className="organization-item organization-item--button"
-                      key={advertiser.id}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleSelectAdvertiser(advertiser.id)}
-                    >
-                      <div>
-                        <strong>{advertiser.name}</strong>
-                        <p className="panel__muted">
-                          Status: {advertiser.status}
-                          {advertiser.primary_contact_email ? ` | ${advertiser.primary_contact_email}` : ''}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </article>
-
-            <article className="panel">
-              <h2>Create Advertiser</h2>
-              {!canManageAdvertisers ? (
-                <p className="panel__muted">
-                  Advertiser creation is available only to manager, admin, or owner roles.
-                </p>
-              ) : (
-                <form className="form-stack" onSubmit={(event) => void handleCreateAdvertiser(event)}>
-                  <AdvertiserFormFields
-                    form={createForm}
+    <Directory
+      section="Advertisers"
+      entries={advertisers.map((r) => ({
+        id: r.id,
+        name: r.name,
+        info: r.primary_contact_name || '—',
+        extra: r.primary_contact_email || '—',
+        status: r.status,
+      }))}
+      loading={loading}
+      busy={submitting}
+      error={error}
+      hasOrganization={Boolean(currentOrganization?.organization)}
+      onSelect={handleSelectAdvertiser}
+      editor={editor}
+      onEditor={(mode) => {
+        setError(null);
+        setEditor(mode);
+      }}
+      filter={
+        <label className="form-field">
+          <span>Status</span>
+          <select
+            className="text-input"
+            value={statusFilter}
+            disabled={loading || submitting}
+            onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+              void loadAdvertiserState(
+                event.target.value as 'active' | 'archived' | 'all'
+              )
+            }
+          >
+            {STATUS_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option === 'all' ? 'All statuses' : option}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+      create={
+        canManageAdvertisers && (
+          <article className="dir-fields">
+            {!canManageAdvertisers ? (
+              <p className="panel__muted">
+                Advertiser creation is available only to manager, admin, or
+                owner roles.
+              </p>
+            ) : (
+              <form
+                className="form-stack"
+                onSubmit={(event) => void handleCreateAdvertiser(event)}
+              >
+                <AdvertiserFormFields
+                  form={createForm}
+                  disabled={submitting}
+                  onChange={setCreateForm}
+                />
+                <div className="form-actions">
+                  <button
+                    className="button button--primary"
+                    type="submit"
                     disabled={submitting}
-                    onChange={setCreateForm}
+                  >
+                    {submitting ? 'Saving...' : 'Create advertiser'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </article>
+        )
+      }
+      detail={
+        <article className="dir-fields">
+          {loading ? <p>Loading advertiser...</p> : null}
+          {!loading && !selectedAdvertiser ? (
+            <p className="panel__muted">
+              Select an advertiser to inspect or edit it.
+            </p>
+          ) : null}
+          {!loading && selectedAdvertiser ? (
+            <div className="form-stack">
+              <div className="detail-list">
+                <p>
+                  <strong>Name:</strong> {selectedAdvertiser.advertiser.name}
+                </p>
+                <p>
+                  <strong>Status:</strong>{' '}
+                  {selectedAdvertiser.advertiser.status}
+                </p>
+                <p>
+                  <strong>Website:</strong>{' '}
+                  {selectedAdvertiser.advertiser.website_url ?? 'Not set'}
+                </p>
+              </div>
+
+              {canManageAdvertisers ? (
+                <form
+                  className="form-stack"
+                  onSubmit={(event) => void handleUpdateAdvertiser(event)}
+                >
+                  <AdvertiserFormFields
+                    form={editForm}
+                    disabled={submitting}
+                    onChange={setEditForm}
                   />
                   <div className="form-actions">
-                    <button className="button button--primary" type="submit" disabled={submitting}>
-                      {submitting ? 'Saving...' : 'Create advertiser'}
+                    <button
+                      className="button button--primary"
+                      type="submit"
+                      disabled={submitting}
+                    >
+                      {submitting ? 'Saving...' : 'Update advertiser'}
+                    </button>
+                    <button
+                      className={
+                        selectedAdvertiser.advertiser.status === 'archived'
+                          ? 'button button--primary'
+                          : 'button button--danger'
+                      }
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleArchiveToggle()}
+                    >
+                      {submitting
+                        ? 'Saving...'
+                        : selectedAdvertiser.advertiser.status === 'archived'
+                          ? 'Restore advertiser'
+                          : 'Archive advertiser'}
                     </button>
                   </div>
                 </form>
+              ) : (
+                <p className="panel__muted">
+                  This role can view advertisers but cannot create, update,
+                  archive, or restore them.
+                </p>
               )}
-            </article>
-          </div>
-
-          <article className="panel">
-            <h2>Selected Advertiser</h2>
-            {loading ? <p>Loading advertiser...</p> : null}
-            {!loading && !selectedAdvertiser ? (
-              <p className="panel__muted">Select an advertiser to inspect or edit it.</p>
-            ) : null}
-            {!loading && selectedAdvertiser ? (
-              <div className="form-stack">
-                <div className="detail-list">
-                  <p>
-                    <strong>Name:</strong> {selectedAdvertiser.advertiser.name}
-                  </p>
-                  <p>
-                    <strong>Status:</strong> {selectedAdvertiser.advertiser.status}
-                  </p>
-                  <p>
-                    <strong>Website:</strong> {selectedAdvertiser.advertiser.website_url ?? 'Not set'}
-                  </p>
-                </div>
-
-                {canManageAdvertisers ? (
-                  <form className="form-stack" onSubmit={(event) => void handleUpdateAdvertiser(event)}>
-                    <AdvertiserFormFields form={editForm} disabled={submitting} onChange={setEditForm} />
-                    <div className="form-actions">
-                      <button className="button button--primary" type="submit" disabled={submitting}>
-                        {submitting ? 'Saving...' : 'Update advertiser'}
-                      </button>
-                      <button
-                        className={
-                          selectedAdvertiser.advertiser.status === 'archived'
-                            ? 'button button--primary'
-                            : 'button button--danger'
-                        }
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => void handleArchiveToggle()}
-                      >
-                        {submitting
-                          ? 'Saving...'
-                          : selectedAdvertiser.advertiser.status === 'archived'
-                            ? 'Restore advertiser'
-                            : 'Archive advertiser'}
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <p className="panel__muted">
-                    This role can view advertisers but cannot create, update, archive, or restore them.
-                  </p>
-                )}
-              </div>
-            ) : null}
-          </article>
-
-          {error ? <p className="error-banner">{error}</p> : null}
-        </div>
-      </section>
-    </main>
+            </div>
+          ) : null}
+        </article>
+      }
+    />
   );
 }
 
 function AdvertiserFormFields({
   form,
   disabled,
-  onChange
+  onChange,
 }: {
   form: AdvertiserFormState;
   disabled: boolean;
   onChange: (next: AdvertiserFormState) => void;
 }) {
-  function updateField<Key extends keyof AdvertiserFormState>(key: Key, value: AdvertiserFormState[Key]) {
+  function updateField<Key extends keyof AdvertiserFormState>(
+    key: Key,
+    value: AdvertiserFormState[Key]
+  ) {
     onChange({
       ...form,
-      [key]: value
+      [key]: value,
     });
   }
 
@@ -416,7 +406,9 @@ function AdvertiserFormFields({
           className="text-input"
           value={form.primary_contact_name}
           disabled={disabled}
-          onChange={(event) => updateField('primary_contact_name', event.target.value)}
+          onChange={(event) =>
+            updateField('primary_contact_name', event.target.value)
+          }
         />
       </label>
       <label className="form-field">
@@ -425,7 +417,9 @@ function AdvertiserFormFields({
           className="text-input"
           value={form.primary_contact_email}
           disabled={disabled}
-          onChange={(event) => updateField('primary_contact_email', event.target.value)}
+          onChange={(event) =>
+            updateField('primary_contact_email', event.target.value)
+          }
           placeholder="advertiser@example.com"
         />
       </label>
@@ -443,13 +437,15 @@ function AdvertiserFormFields({
   );
 }
 
-function toRequestPayload(form: AdvertiserFormState): CreateAdvertiserRequest | UpdateAdvertiserRequest {
+function toRequestPayload(
+  form: AdvertiserFormState
+): CreateAdvertiserRequest | UpdateAdvertiserRequest {
   return {
     name: form.name,
     website_url: emptyToNull(form.website_url),
     primary_contact_name: emptyToNull(form.primary_contact_name),
     primary_contact_email: emptyToNull(form.primary_contact_email),
-    notes: emptyToNull(form.notes)
+    notes: emptyToNull(form.notes),
   };
 }
 
@@ -459,7 +455,7 @@ function toFormState(advertiser: Advertiser): AdvertiserFormState {
     website_url: advertiser.website_url ?? '',
     primary_contact_name: advertiser.primary_contact_name ?? '',
     primary_contact_email: advertiser.primary_contact_email ?? '',
-    notes: advertiser.notes ?? ''
+    notes: advertiser.notes ?? '',
   };
 }
 

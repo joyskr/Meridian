@@ -1,5 +1,6 @@
 'use client';
 
+import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
   Advertiser,
@@ -10,15 +11,9 @@ import type {
   OfferDetailResponse,
   OfferEventDefinition,
   CreateOfferRequest,
-  UpdateOfferRequest
+  UpdateOfferRequest,
 } from '@meridian/contracts';
 import { apiFetch, getErrorMessage } from '../../lib/api';
-
-type SessionResponse = {
-  user: {
-    email: string;
-  };
-};
 
 type OfferEventDefinitionFormState = {
   event_code: string;
@@ -43,7 +38,7 @@ type OfferFormState = {
 const EMPTY_EVENT: OfferEventDefinitionFormState = {
   event_code: '',
   event_name: '',
-  advertiser_payout: ''
+  advertiser_payout: '',
 };
 
 const EMPTY_FORM: OfferFormState = {
@@ -57,26 +52,26 @@ const EMPTY_FORM: OfferFormState = {
   daily_cap: '',
   monthly_cap: '',
   overall_cap: '',
-  event_definitions: [{ ...EMPTY_EVENT }]
+  event_definitions: [{ ...EMPTY_EVENT }],
 };
 
-const STATUS_OPTIONS: Array<'draft' | 'active' | 'paused' | 'archived' | 'all'> = [
-  'all',
-  'draft',
-  'active',
-  'paused',
-  'archived'
-];
+const STATUS_OPTIONS: Array<
+  'draft' | 'active' | 'paused' | 'archived' | 'all'
+> = ['all', 'draft', 'active', 'paused', 'archived'];
 
 export function OffersClient() {
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [currentOrganization, setCurrentOrganization] = useState<CurrentOrganizationResponse | null>(null);
+  const [editor, setEditor] = useState<Editor>(null);
+  const [currentOrganization, setCurrentOrganization] =
+    useState<CurrentOrganizationResponse | null>(null);
   const [advertisers, setAdvertisers] = useState<Advertiser[]>([]);
   const [offers, setOffers] = useState<ListOffersResponse['offers']>([]);
-  const [selectedOffer, setSelectedOffer] = useState<OfferDetailResponse | null>(null);
+  const [selectedOffer, setSelectedOffer] =
+    useState<OfferDetailResponse | null>(null);
   const [createForm, setCreateForm] = useState<OfferFormState>(EMPTY_FORM);
   const [editForm, setEditForm] = useState<OfferFormState>(EMPTY_FORM);
-  const [statusFilter, setStatusFilter] = useState<'draft' | 'active' | 'paused' | 'archived' | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'draft' | 'active' | 'paused' | 'archived' | 'all'
+  >('all');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,19 +81,21 @@ export function OffersClient() {
   }, []);
 
   async function loadOfferState(
-    nextStatusFilter: 'draft' | 'active' | 'paused' | 'archived' | 'all' = statusFilter,
+    nextStatusFilter:
+      | 'draft'
+      | 'active'
+      | 'paused'
+      | 'archived'
+      | 'all' = statusFilter,
     selectedOfferId?: string
   ) {
     setLoading(true);
     setError(null);
 
     try {
-      const [sessionResponse, currentResponse] = await Promise.all([
-        apiFetch<SessionResponse>('/auth/session'),
-        apiFetch<CurrentOrganizationResponse>('/organizations/current')
-      ]);
-
-      setSessionEmail(sessionResponse.user.email);
+      const currentResponse = await apiFetch<CurrentOrganizationResponse>(
+        '/organizations/current'
+      );
       setCurrentOrganization(currentResponse);
       setStatusFilter(nextStatusFilter);
 
@@ -111,7 +108,9 @@ export function OffersClient() {
 
       const [advertisersResponse, offersResponse] = await Promise.all([
         apiFetch<ListAdvertisersResponse>('/advertisers?status=active'),
-        apiFetch<ListOffersResponse>(`/offers?status=${encodeURIComponent(nextStatusFilter)}`)
+        apiFetch<ListOffersResponse>(
+          `/offers?status=${encodeURIComponent(nextStatusFilter)}`
+        ),
       ]);
 
       setAdvertisers(advertisersResponse.advertisers);
@@ -120,14 +119,20 @@ export function OffersClient() {
       setCreateForm((previous) => ({
         ...previous,
         advertiser_id:
-          previous.advertiser_id || advertisersResponse.advertisers[0]?.id || ''
+          previous.advertiser_id ||
+          advertisersResponse.advertisers[0]?.id ||
+          '',
       }));
 
       const nextSelectedOfferId =
-        selectedOfferId ?? selectedOffer?.offer.id ?? offersResponse.offers[0]?.id;
+        selectedOfferId ??
+        selectedOffer?.offer.id ??
+        offersResponse.offers[0]?.id;
 
       if (nextSelectedOfferId) {
-        const detailResponse = await apiFetch<OfferDetailResponse>(`/offers/${nextSelectedOfferId}`);
+        const detailResponse = await apiFetch<OfferDetailResponse>(
+          `/offers/${nextSelectedOfferId}`
+        );
         setSelectedOffer(detailResponse);
         setEditForm(toFormState(detailResponse.offer));
       } else {
@@ -135,7 +140,6 @@ export function OffersClient() {
         setEditForm(EMPTY_FORM);
       }
     } catch (requestError) {
-      setSessionEmail(null);
       setCurrentOrganization(null);
       setAdvertisers([]);
       setOffers([]);
@@ -152,9 +156,12 @@ export function OffersClient() {
     setError(null);
 
     try {
-      const detailResponse = await apiFetch<OfferDetailResponse>(`/offers/${offerId}`);
+      const detailResponse = await apiFetch<OfferDetailResponse>(
+        `/offers/${offerId}`
+      );
       setSelectedOffer(detailResponse);
       setEditForm(toFormState(detailResponse.offer));
+      setEditor('detail');
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -170,14 +177,15 @@ export function OffersClient() {
     try {
       const response = await apiFetch<OfferDetailResponse>('/offers', {
         method: 'POST',
-        body: JSON.stringify(toCreatePayload(createForm))
+        body: JSON.stringify(toCreatePayload(createForm)),
       });
 
       setCreateForm({
         ...EMPTY_FORM,
-        advertiser_id: createForm.advertiser_id || advertisers[0]?.id || ''
+        advertiser_id: createForm.advertiser_id || advertisers[0]?.id || '',
       });
       await loadOfferState(statusFilter, response.offer.id);
+      setEditor(null);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -196,10 +204,13 @@ export function OffersClient() {
     setError(null);
 
     try {
-      const response = await apiFetch<OfferDetailResponse>(`/offers/${selectedOffer.offer.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(toUpdatePayload(editForm))
-      });
+      const response = await apiFetch<OfferDetailResponse>(
+        `/offers/${selectedOffer.offer.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(toUpdatePayload(editForm)),
+        }
+      );
 
       setSelectedOffer(response);
       setEditForm(toFormState(response.offer));
@@ -221,7 +232,7 @@ export function OffersClient() {
 
     try {
       const response = await apiFetch<OfferDetailResponse>(path, {
-        method: 'POST'
+        method: 'POST',
       });
 
       setSelectedOffer(response);
@@ -236,244 +247,235 @@ export function OffersClient() {
 
   const currentRole = currentOrganization?.membership?.role ?? null;
   const canManageOffers =
-    currentRole === 'owner' || currentRole === 'admin' || currentRole === 'manager';
+    currentRole === 'owner' ||
+    currentRole === 'admin' ||
+    currentRole === 'manager';
 
   return (
-    <main className="page-shell">
-      <section className="hero">
-        <div className="hero__content">
-          <p className="hero__eyebrow">Phase 4.1</p>
-          <h1 className="hero__title">Offer core management.</h1>
-          <p className="hero__copy">
-            Offers stay advertiser-owned, event-based, and lifecycle-controlled in the Node API.
-            Tracking slug is stored for operators, but attribution and tracking remain assignment-driven.
-          </p>
-
-          <div className="panel-grid">
-            <article className="panel">
-              <h2>Session</h2>
-              {loading ? <p>Loading session...</p> : <p>{sessionEmail ?? 'No authenticated API session.'}</p>}
-              <p className="panel__muted">Current role: {currentRole ?? 'No active organization'}</p>
-            </article>
-
-            <article className="panel">
-              <h2>Current Organization</h2>
-              {loading ? <p>Loading organization...</p> : null}
-              {!loading && currentOrganization?.organization ? (
-                <>
-                  <p>{currentOrganization.organization.name}</p>
-                  <p className="panel__muted">
-                    Offer writes: {canManageOffers ? 'manager+' : 'read-only or unavailable'}
-                  </p>
-                </>
-              ) : null}
-              {!loading && !currentOrganization?.organization ? (
-                <p className="panel__muted">Select or create an organization before managing offers.</p>
-              ) : null}
-            </article>
-          </div>
-
-          <div className="panel-grid">
-            <article className="panel">
-              <h2>Offers</h2>
-              <label className="form-field">
-                <span>Status filter</span>
-                <select
-                  className="text-input"
-                  value={statusFilter}
-                  disabled={loading || submitting}
-                  onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-                    void loadOfferState(
-                      event.target.value as 'draft' | 'active' | 'paused' | 'archived' | 'all'
-                    )
-                  }
-                >
-                  {STATUS_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {loading ? <p>Loading offers...</p> : null}
-              {!loading && offers.length === 0 ? (
-                <p className="panel__muted">No offers match the current filter.</p>
-              ) : null}
-              {!loading && offers.length > 0 ? (
-                <div className="organization-list">
-                  {offers.map((offer) => (
-                    <button
-                      className="organization-item organization-item--button"
-                      key={offer.id}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleSelectOffer(offer.id)}
-                    >
-                      <div>
-                        <strong>{offer.name}</strong>
-                        <p className="panel__muted">
-                          {offer.advertiser.name} | {offer.status} | {offer.event_count} events
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </article>
-
-            <article className="panel">
-              <h2>Create Offer</h2>
-              {!canManageOffers ? (
-                <p className="panel__muted">
-                  Offer creation is available only to manager, admin, or owner roles.
-                </p>
-              ) : advertisers.length === 0 ? (
-                <p className="panel__muted">
-                  Create an active advertiser before creating offers.
-                </p>
-              ) : (
-                <form className="form-stack" onSubmit={(event) => void handleCreateOffer(event)}>
-                  <OfferFormFields
-                    advertisers={advertisers}
-                    form={createForm}
+    <Directory
+      section="Offers"
+      entries={offers.map((r) => ({
+        id: r.id,
+        name: r.name,
+        info: r.advertiser.name,
+        extra: String(r.event_count),
+        status: r.status,
+      }))}
+      loading={loading}
+      busy={submitting}
+      error={error}
+      hasOrganization={Boolean(currentOrganization?.organization)}
+      onSelect={handleSelectOffer}
+      editor={editor}
+      onEditor={(mode) => {
+        setError(null);
+        setEditor(mode);
+      }}
+      filter={
+        <label className="form-field">
+          <span>Status</span>
+          <select
+            className="text-input"
+            value={statusFilter}
+            disabled={loading || submitting}
+            onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+              void loadOfferState(
+                event.target.value as
+                  | 'draft'
+                  | 'active'
+                  | 'paused'
+                  | 'archived'
+                  | 'all'
+              )
+            }
+          >
+            {STATUS_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option === 'all' ? 'All statuses' : option}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+      create={
+        canManageOffers && (
+          <article className="dir-fields">
+            {!canManageOffers ? (
+              <p className="panel__muted">
+                Offer creation is available only to manager, admin, or owner
+                roles.
+              </p>
+            ) : advertisers.length === 0 ? (
+              <p className="panel__muted">
+                Create an active advertiser before creating offers.
+              </p>
+            ) : (
+              <form
+                className="form-stack"
+                onSubmit={(event) => void handleCreateOffer(event)}
+              >
+                <OfferFormFields
+                  advertisers={advertisers}
+                  form={createForm}
+                  disabled={submitting}
+                  onChange={setCreateForm}
+                />
+                <div className="form-actions">
+                  <button
+                    className="button button--primary"
+                    type="submit"
                     disabled={submitting}
-                    onChange={setCreateForm}
-                  />
-                  <div className="form-actions">
-                    <button className="button button--primary" type="submit" disabled={submitting}>
-                      {submitting ? 'Saving...' : 'Create offer'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </article>
-          </div>
-
-          <article className="panel">
-            <h2>Selected Offer</h2>
-            {loading ? <p>Loading offer...</p> : null}
-            {!loading && !selectedOffer ? (
-              <p className="panel__muted">Select an offer to inspect or edit it.</p>
-            ) : null}
-            {!loading && selectedOffer ? (
-              <div className="form-stack">
-                <div className="detail-list">
-                  <p>
-                    <strong>Name:</strong> {selectedOffer.offer.name}
-                  </p>
-                  <p>
-                    <strong>Status:</strong> {selectedOffer.offer.status}
-                  </p>
-                  <p>
-                    <strong>Advertiser:</strong> {selectedOffer.offer.advertiser.name}
-                  </p>
-                  <p>
-                    <strong>Tracking slug:</strong> {selectedOffer.offer.tracking_slug ?? 'Not set'}
-                  </p>
-                  <p>
-                    <strong>Visibility:</strong> All organization members with offer read access
-                  </p>
+                  >
+                    {submitting ? 'Saving...' : 'Create offer'}
+                  </button>
                 </div>
-
-                {canManageOffers ? (
-                  <>
-                    <form className="form-stack" onSubmit={(event) => void handleUpdateOffer(event)}>
-                      <OfferFormFields
-                        advertisers={advertisers}
-                        form={editForm}
-                        disabled={submitting || selectedOffer.offer.status === 'archived'}
-                        onChange={setEditForm}
-                      />
-                      <div className="form-actions">
-                        <button
-                          className="button button--primary"
-                          type="submit"
-                          disabled={submitting || selectedOffer.offer.status === 'archived'}
-                        >
-                          {submitting ? 'Saving...' : 'Update offer'}
-                        </button>
-                      </div>
-                    </form>
-
-                    <div className="form-actions">
-                      {selectedOffer.offer.status === 'draft' ? (
-                        <button
-                          className="button button--primary"
-                          type="button"
-                          disabled={submitting}
-                          onClick={() =>
-                            void handleLifecycleAction(`/offers/${selectedOffer.offer.id}/activate`)
-                          }
-                        >
-                          {submitting ? 'Saving...' : 'Activate offer'}
-                        </button>
-                      ) : null}
-
-                      {selectedOffer.offer.status === 'active' ? (
-                        <button
-                          className="button"
-                          type="button"
-                          disabled={submitting}
-                          onClick={() =>
-                            void handleLifecycleAction(`/offers/${selectedOffer.offer.id}/pause`)
-                          }
-                        >
-                          {submitting ? 'Saving...' : 'Pause offer'}
-                        </button>
-                      ) : null}
-
-                      {selectedOffer.offer.status === 'paused' ? (
-                        <button
-                          className="button button--primary"
-                          type="button"
-                          disabled={submitting}
-                          onClick={() =>
-                            void handleLifecycleAction(`/offers/${selectedOffer.offer.id}/resume`)
-                          }
-                        >
-                          {submitting ? 'Saving...' : 'Resume offer'}
-                        </button>
-                      ) : null}
-
-                      {selectedOffer.offer.status === 'archived' ? (
-                        <button
-                          className="button button--primary"
-                          type="button"
-                          disabled={submitting}
-                          onClick={() =>
-                            void handleLifecycleAction(`/offers/${selectedOffer.offer.id}/restore`)
-                          }
-                        >
-                          {submitting ? 'Saving...' : 'Restore offer'}
-                        </button>
-                      ) : (
-                        <button
-                          className="button button--danger"
-                          type="button"
-                          disabled={submitting}
-                          onClick={() =>
-                            void handleLifecycleAction(`/offers/${selectedOffer.offer.id}/archive`)
-                          }
-                        >
-                          {submitting ? 'Saving...' : 'Archive offer'}
-                        </button>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                <p className="panel__muted">
-                    This role cannot modify offers.
-                  </p>
-                )}
-              </div>
-            ) : null}
+              </form>
+            )}
           </article>
+        )
+      }
+      detail={
+        <article className="dir-fields">
+          {loading ? <p>Loading offer...</p> : null}
+          {!loading && !selectedOffer ? (
+            <p className="panel__muted">
+              Select an offer to inspect or edit it.
+            </p>
+          ) : null}
+          {!loading && selectedOffer ? (
+            <div className="form-stack">
+              <div className="detail-list">
+                <p>
+                  <strong>Name:</strong> {selectedOffer.offer.name}
+                </p>
+                <p>
+                  <strong>Status:</strong> {selectedOffer.offer.status}
+                </p>
+                <p>
+                  <strong>Advertiser:</strong>{' '}
+                  {selectedOffer.offer.advertiser.name}
+                </p>
+                <p>
+                  <strong>Tracking slug:</strong>{' '}
+                  {selectedOffer.offer.tracking_slug ?? 'Not set'}
+                </p>
+                <p>
+                  <strong>Visibility:</strong> All organization members with
+                  offer read access
+                </p>
+              </div>
 
-          {error ? <p className="error-banner">{error}</p> : null}
-        </div>
-      </section>
-    </main>
+              {canManageOffers ? (
+                <>
+                  <form
+                    className="form-stack"
+                    onSubmit={(event) => void handleUpdateOffer(event)}
+                  >
+                    <OfferFormFields
+                      advertisers={advertisers}
+                      form={editForm}
+                      disabled={
+                        submitting || selectedOffer.offer.status === 'archived'
+                      }
+                      onChange={setEditForm}
+                    />
+                    <div className="form-actions">
+                      <button
+                        className="button button--primary"
+                        type="submit"
+                        disabled={
+                          submitting ||
+                          selectedOffer.offer.status === 'archived'
+                        }
+                      >
+                        {submitting ? 'Saving...' : 'Update offer'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="form-actions">
+                    {selectedOffer.offer.status === 'draft' ? (
+                      <button
+                        className="button button--primary"
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          void handleLifecycleAction(
+                            `/offers/${selectedOffer.offer.id}/activate`
+                          )
+                        }
+                      >
+                        {submitting ? 'Saving...' : 'Activate offer'}
+                      </button>
+                    ) : null}
+
+                    {selectedOffer.offer.status === 'active' ? (
+                      <button
+                        className="button"
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          void handleLifecycleAction(
+                            `/offers/${selectedOffer.offer.id}/pause`
+                          )
+                        }
+                      >
+                        {submitting ? 'Saving...' : 'Pause offer'}
+                      </button>
+                    ) : null}
+
+                    {selectedOffer.offer.status === 'paused' ? (
+                      <button
+                        className="button button--primary"
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          void handleLifecycleAction(
+                            `/offers/${selectedOffer.offer.id}/resume`
+                          )
+                        }
+                      >
+                        {submitting ? 'Saving...' : 'Resume offer'}
+                      </button>
+                    ) : null}
+
+                    {selectedOffer.offer.status === 'archived' ? (
+                      <button
+                        className="button button--primary"
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          void handleLifecycleAction(
+                            `/offers/${selectedOffer.offer.id}/restore`
+                          )
+                        }
+                      >
+                        {submitting ? 'Saving...' : 'Restore offer'}
+                      </button>
+                    ) : (
+                      <button
+                        className="button button--danger"
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          void handleLifecycleAction(
+                            `/offers/${selectedOffer.offer.id}/archive`
+                          )
+                        }
+                      >
+                        {submitting ? 'Saving...' : 'Archive offer'}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="panel__muted">This role cannot modify offers.</p>
+              )}
+            </div>
+          ) : null}
+        </article>
+      }
+    />
   );
 }
 
@@ -481,28 +483,37 @@ function OfferFormFields({
   advertisers,
   form,
   disabled,
-  onChange
+  onChange,
 }: {
   advertisers: Advertiser[];
   form: OfferFormState;
   disabled: boolean;
   onChange: (next: OfferFormState) => void;
 }) {
-  function updateField<Key extends keyof OfferFormState>(key: Key, value: OfferFormState[Key]) {
+  function updateField<Key extends keyof OfferFormState>(
+    key: Key,
+    value: OfferFormState[Key]
+  ) {
     onChange({
       ...form,
-      [key]: value
+      [key]: value,
     });
   }
 
-  function updateEvent(index: number, nextEvent: OfferEventDefinitionFormState) {
+  function updateEvent(
+    index: number,
+    nextEvent: OfferEventDefinitionFormState
+  ) {
     const nextEvents = [...form.event_definitions];
     nextEvents[index] = nextEvent;
     updateField('event_definitions', nextEvents);
   }
 
   function addEvent() {
-    updateField('event_definitions', [...form.event_definitions, { ...EMPTY_EVENT }]);
+    updateField('event_definitions', [
+      ...form.event_definitions,
+      { ...EMPTY_EVENT },
+    ]);
   }
 
   function removeEvent(index: number) {
@@ -644,11 +655,12 @@ function OfferFormFields({
             <strong>Event definitions</strong>
           </p>
           <p className="panel__muted">
-            Event codes are explicit offer-defined machine identifiers. Tracking slug is not used for attribution.
+            Give each event a unique code and set the amount the advertiser
+            pays.
           </p>
         </div>
         {form.event_definitions.map((eventDefinition, index) => (
-          <div className="panel" key={`${eventDefinition.event_code}-${index}`}>
+          <div className="panel" key={index}>
             <div className="panel-grid">
               <label className="form-field">
                 <span>Event code</span>
@@ -659,7 +671,7 @@ function OfferFormFields({
                   onChange={(event) =>
                     updateEvent(index, {
                       ...eventDefinition,
-                      event_code: event.target.value
+                      event_code: event.target.value,
                     })
                   }
                   placeholder="sale"
@@ -675,7 +687,7 @@ function OfferFormFields({
                   onChange={(event) =>
                     updateEvent(index, {
                       ...eventDefinition,
-                      event_name: event.target.value
+                      event_name: event.target.value,
                     })
                   }
                   placeholder="Sale"
@@ -691,7 +703,7 @@ function OfferFormFields({
                   onChange={(event) =>
                     updateEvent(index, {
                       ...eventDefinition,
-                      advertiser_payout: event.target.value
+                      advertiser_payout: event.target.value,
                     })
                   }
                   placeholder="10.00"
@@ -700,14 +712,24 @@ function OfferFormFields({
               </label>
             </div>
             <div className="form-actions">
-              <button className="button button--danger" type="button" disabled={disabled} onClick={() => removeEvent(index)}>
+              <button
+                className="button button--danger"
+                type="button"
+                disabled={disabled}
+                onClick={() => removeEvent(index)}
+              >
                 Remove event
               </button>
             </div>
           </div>
         ))}
         <div className="form-actions">
-          <button className="button" type="button" disabled={disabled} onClick={addEvent}>
+          <button
+            className="button"
+            type="button"
+            disabled={disabled}
+            onClick={addEvent}
+          >
             Add event definition
           </button>
         </div>
@@ -732,14 +754,14 @@ function toCreatePayload(form: OfferFormState): CreateOfferRequest {
       .map((eventDefinition) => ({
         event_code: eventDefinition.event_code.trim(),
         event_name: eventDefinition.event_name.trim(),
-        advertiser_payout: eventDefinition.advertiser_payout.trim()
+        advertiser_payout: eventDefinition.advertiser_payout.trim(),
       }))
       .filter(
         (eventDefinition) =>
           eventDefinition.event_code.length > 0 ||
           eventDefinition.event_name.length > 0 ||
           eventDefinition.advertiser_payout.length > 0
-      )
+      ),
   };
 }
 
@@ -762,15 +784,17 @@ function toFormState(offer: Offer): OfferFormState {
     event_definitions:
       offer.event_definitions.length > 0
         ? offer.event_definitions.map(toEventFormState)
-        : [{ ...EMPTY_EVENT }]
+        : [{ ...EMPTY_EVENT }],
   };
 }
 
-function toEventFormState(eventDefinition: OfferEventDefinition): OfferEventDefinitionFormState {
+function toEventFormState(
+  eventDefinition: OfferEventDefinition
+): OfferEventDefinitionFormState {
   return {
     event_code: eventDefinition.event_code,
     event_name: eventDefinition.event_name,
-    advertiser_payout: eventDefinition.advertiser_payout
+    advertiser_payout: eventDefinition.advertiser_payout,
   };
 }
 

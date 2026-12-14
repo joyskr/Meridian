@@ -1,5 +1,6 @@
 'use client';
 
+import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
   CurrentOrganizationResponse,
@@ -8,15 +9,9 @@ import type {
   Publisher,
   PublisherDetailResponse,
   PublisherTierSettingsResponse,
-  UpdatePublisherRequest
+  UpdatePublisherRequest,
 } from '@meridian/contracts';
 import { apiFetch, getErrorMessage } from '../../lib/api';
-
-type SessionResponse = {
-  user: {
-    email: string;
-  };
-};
 
 type PublisherFormState = {
   name: string;
@@ -42,27 +37,38 @@ const EMPTY_FORM: PublisherFormState = {
   primary_contact_email: '',
   notes: '',
   publisher_tier: 'tier_1',
-  publisher_postback_percent: '100'
+  publisher_postback_percent: '100',
 };
 
 const EMPTY_TIER_SETTINGS: TierSettingsFormState = {
   tier_1: '40',
   tier_2: '55',
   tier_3: '70',
-  tier_4: '80'
+  tier_4: '80',
 };
 
-const STATUS_OPTIONS: Array<'active' | 'archived' | 'all'> = ['active', 'archived', 'all'];
+const STATUS_OPTIONS: Array<'active' | 'archived' | 'all'> = [
+  'active',
+  'archived',
+  'all',
+];
 
 export function PublishersClient() {
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [currentOrganization, setCurrentOrganization] = useState<CurrentOrganizationResponse | null>(null);
-  const [publishers, setPublishers] = useState<ListPublishersResponse['publishers']>([]);
-  const [selectedPublisher, setSelectedPublisher] = useState<PublisherDetailResponse | null>(null);
-  const [tierSettings, setTierSettings] = useState<TierSettingsFormState>(EMPTY_TIER_SETTINGS);
+  const [editor, setEditor] = useState<Editor>(null);
+  const [currentOrganization, setCurrentOrganization] =
+    useState<CurrentOrganizationResponse | null>(null);
+  const [publishers, setPublishers] = useState<
+    ListPublishersResponse['publishers']
+  >([]);
+  const [selectedPublisher, setSelectedPublisher] =
+    useState<PublisherDetailResponse | null>(null);
+  const [tierSettings, setTierSettings] =
+    useState<TierSettingsFormState>(EMPTY_TIER_SETTINGS);
   const [createForm, setCreateForm] = useState<PublisherFormState>(EMPTY_FORM);
   const [editForm, setEditForm] = useState<PublisherFormState>(EMPTY_FORM);
-  const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active');
+  const [statusFilter, setStatusFilter] = useState<
+    'active' | 'archived' | 'all'
+  >('active');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,12 +85,9 @@ export function PublishersClient() {
     setError(null);
 
     try {
-      const [sessionResponse, currentResponse] = await Promise.all([
-        apiFetch<SessionResponse>('/auth/session'),
-        apiFetch<CurrentOrganizationResponse>('/organizations/current')
-      ]);
-
-      setSessionEmail(sessionResponse.user.email);
+      const currentResponse = await apiFetch<CurrentOrganizationResponse>(
+        '/organizations/current'
+      );
       setCurrentOrganization(currentResponse);
       setStatusFilter(nextStatusFilter);
 
@@ -97,10 +100,12 @@ export function PublishersClient() {
 
       const membershipRole = currentResponse.membership?.role ?? null;
       const [publishersResponse, tierSettingsResponse] = await Promise.all([
-        apiFetch<ListPublishersResponse>(`/publishers?status=${encodeURIComponent(nextStatusFilter)}`),
+        apiFetch<ListPublishersResponse>(
+          `/publishers?status=${encodeURIComponent(nextStatusFilter)}`
+        ),
         membershipRole === 'owner' || membershipRole === 'admin'
           ? apiFetch<PublisherTierSettingsResponse>('/publisher-tier-settings')
-          : Promise.resolve(null)
+          : Promise.resolve(null),
       ]);
       setPublishers(publishersResponse.publishers);
       if (tierSettingsResponse) {
@@ -108,12 +113,14 @@ export function PublishersClient() {
           tier_1: tierSettingsResponse.tier_settings.tier_1.toString(),
           tier_2: tierSettingsResponse.tier_settings.tier_2.toString(),
           tier_3: tierSettingsResponse.tier_settings.tier_3.toString(),
-          tier_4: tierSettingsResponse.tier_settings.tier_4.toString()
+          tier_4: tierSettingsResponse.tier_settings.tier_4.toString(),
         });
       }
 
       const nextSelectedPublisherId =
-        selectedPublisherId ?? selectedPublisher?.publisher.id ?? publishersResponse.publishers[0]?.id;
+        selectedPublisherId ??
+        selectedPublisher?.publisher.id ??
+        publishersResponse.publishers[0]?.id;
 
       if (nextSelectedPublisherId) {
         const detailResponse = await apiFetch<PublisherDetailResponse>(
@@ -126,7 +133,6 @@ export function PublishersClient() {
         setEditForm(EMPTY_FORM);
       }
     } catch (requestError) {
-      setSessionEmail(null);
       setCurrentOrganization(null);
       setPublishers([]);
       setTierSettings(EMPTY_TIER_SETTINGS);
@@ -143,9 +149,12 @@ export function PublishersClient() {
     setError(null);
 
     try {
-      const detailResponse = await apiFetch<PublisherDetailResponse>(`/publishers/${publisherId}`);
+      const detailResponse = await apiFetch<PublisherDetailResponse>(
+        `/publishers/${publisherId}`
+      );
       setSelectedPublisher(detailResponse);
       setEditForm(toFormState(detailResponse.publisher));
+      setEditor('detail');
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -161,11 +170,14 @@ export function PublishersClient() {
     try {
       const response = await apiFetch<PublisherDetailResponse>('/publishers', {
         method: 'POST',
-        body: JSON.stringify(toRequestPayload(createForm, canManagePublisherControls))
+        body: JSON.stringify(
+          toRequestPayload(createForm, canManagePublisherControls)
+        ),
       });
 
       setCreateForm(EMPTY_FORM);
       await loadPublisherState(statusFilter, response.publisher.id);
+      setEditor(null);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -188,7 +200,9 @@ export function PublishersClient() {
         `/publishers/${selectedPublisher.publisher.id}`,
         {
           method: 'PATCH',
-          body: JSON.stringify(toRequestPayload(editForm, canManagePublisherControls))
+          body: JSON.stringify(
+            toRequestPayload(editForm, canManagePublisherControls)
+          ),
         }
       );
 
@@ -217,7 +231,7 @@ export function PublishersClient() {
           : `/publishers/${selectedPublisher.publisher.id}/archive`;
 
       const response = await apiFetch<PublisherDetailResponse>(path, {
-        method: 'POST'
+        method: 'POST',
       });
 
       setSelectedPublisher(response);
@@ -236,21 +250,24 @@ export function PublishersClient() {
     setError(null);
 
     try {
-      const response = await apiFetch<PublisherTierSettingsResponse>('/publisher-tier-settings', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          tier_1: Number(tierSettings.tier_1),
-          tier_2: Number(tierSettings.tier_2),
-          tier_3: Number(tierSettings.tier_3),
-          tier_4: Number(tierSettings.tier_4)
-        })
-      });
+      const response = await apiFetch<PublisherTierSettingsResponse>(
+        '/publisher-tier-settings',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            tier_1: Number(tierSettings.tier_1),
+            tier_2: Number(tierSettings.tier_2),
+            tier_3: Number(tierSettings.tier_3),
+            tier_4: Number(tierSettings.tier_4),
+          }),
+        }
+      );
 
       setTierSettings({
         tier_1: response.tier_settings.tier_1.toString(),
         tier_2: response.tier_settings.tier_2.toString(),
         tier_3: response.tier_settings.tier_3.toString(),
-        tier_4: response.tier_settings.tier_4.toString()
+        tier_4: response.tier_settings.tier_4.toString(),
       });
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -261,123 +278,98 @@ export function PublishersClient() {
 
   const currentRole = currentOrganization?.membership?.role ?? null;
   const canManagePublishers =
-    currentRole === 'owner' || currentRole === 'admin' || currentRole === 'manager';
-  const canManagePublisherControls = currentRole === 'owner' || currentRole === 'admin';
+    currentRole === 'owner' ||
+    currentRole === 'admin' ||
+    currentRole === 'manager';
+  const canManagePublisherControls =
+    currentRole === 'owner' || currentRole === 'admin';
 
   return (
-    <main className="page-shell">
-      <section className="hero">
-        <div className="hero__content">
-          <p className="hero__eyebrow">Phase 3.1</p>
-          <h1 className="hero__title">Publisher records.</h1>
-          <p className="hero__copy">
-            Publishers are tenant-scoped master records managed through the Node API. The frontend
-            only presents list, create, edit, archive, and restore flows against the approved
-            publisher contract.
-          </p>
-
-          <div className="panel-grid">
-            <article className="panel">
-              <h2>Session</h2>
-              {loading ? <p>Loading session...</p> : <p>{sessionEmail ?? 'No authenticated API session.'}</p>}
-              <p className="panel__muted">Current role: {currentRole ?? 'No active organization'}</p>
-            </article>
-
-            <article className="panel">
-              <h2>Current Organization</h2>
-              {loading ? <p>Loading organization...</p> : null}
-              {!loading && currentOrganization?.organization ? (
-                <>
-                  <p>{currentOrganization.organization.name}</p>
-                  <p className="panel__muted">
-                    Publisher writes: {canManagePublishers ? 'manager+' : 'read-only'}
-                  </p>
-                </>
-              ) : null}
-              {!loading && !currentOrganization?.organization ? (
-                <p className="panel__muted">Select or create an organization before managing publishers.</p>
-              ) : null}
-            </article>
-          </div>
-
-          <div className="panel-grid">
-            <article className="panel">
-              <h2>Publishers</h2>
-              <label className="form-field">
-                <span>Status filter</span>
-                <select
-                  className="text-input"
-                  value={statusFilter}
-                  disabled={loading || submitting}
-                  onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-                    void loadPublisherState(event.target.value as 'active' | 'archived' | 'all')
-                  }
-                >
-                  {STATUS_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {loading ? <p>Loading publishers...</p> : null}
-              {!loading && publishers.length === 0 ? (
-                <p className="panel__muted">No publishers match the current filter.</p>
-              ) : null}
-              {!loading && publishers.length > 0 ? (
-                <div className="organization-list">
-                  {publishers.map((publisher) => (
-                    <button
-                      className="organization-item organization-item--button"
-                      key={publisher.id}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleSelectPublisher(publisher.id)}
-                    >
-                      <div>
-                        <strong>{publisher.name}</strong>
-                        <p className="panel__muted">
-                          Status: {publisher.status}
-                          {publisher.primary_contact_email ? ` | ${publisher.primary_contact_email}` : ''}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </article>
-
-            <article className="panel">
-              <h2>Create Publisher</h2>
-              {!canManagePublishers ? (
-                <p className="panel__muted">Publisher creation is available only to manager, admin, or owner roles.</p>
-              ) : (
-                <form className="form-stack" onSubmit={(event) => void handleCreatePublisher(event)}>
-                  <PublisherFormFields
-                    form={createForm}
+    <Directory
+      section="Publishers"
+      entries={publishers.map((r) => ({
+        id: r.id,
+        name: r.name,
+        info: r.primary_contact_email || '—',
+        extra: r.publisher_tier.replace('tier_', 'Tier '),
+        status: r.status,
+      }))}
+      loading={loading}
+      busy={submitting}
+      error={error}
+      hasOrganization={Boolean(currentOrganization?.organization)}
+      onSelect={handleSelectPublisher}
+      editor={editor}
+      onEditor={(mode) => {
+        setError(null);
+        setEditor(mode);
+      }}
+      filter={
+        <label className="form-field">
+          <span>Status</span>
+          <select
+            className="text-input"
+            value={statusFilter}
+            disabled={loading || submitting}
+            onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+              void loadPublisherState(
+                event.target.value as 'active' | 'archived' | 'all'
+              )
+            }
+          >
+            {STATUS_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option === 'all' ? 'All statuses' : option}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+      create={
+        canManagePublishers && (
+          <article className="dir-fields">
+            {!canManagePublishers ? (
+              <p className="panel__muted">
+                Publisher creation is available only to manager, admin, or owner
+                roles.
+              </p>
+            ) : (
+              <form
+                className="form-stack"
+                onSubmit={(event) => void handleCreatePublisher(event)}
+              >
+                <PublisherFormFields
+                  form={createForm}
+                  disabled={submitting}
+                  canManagePublisherControls={canManagePublisherControls}
+                  onChange={setCreateForm}
+                />
+                <div className="form-actions">
+                  <button
+                    className="button button--primary"
+                    type="submit"
                     disabled={submitting}
-                    canManagePublisherControls={canManagePublisherControls}
-                    onChange={setCreateForm}
-                  />
-                  <div className="form-actions">
-                    <button className="button button--primary" type="submit" disabled={submitting}>
-                      {submitting ? 'Saving...' : 'Create publisher'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </article>
-          </div>
-
-          {canManagePublisherControls ? (
-            <article className="panel">
-              <h2>Tier Settings</h2>
-              <form className="form-stack" onSubmit={(event) => void handleUpdateTierSettings(event)}>
-                <div className="panel-grid">
-                  {(['tier_1', 'tier_2', 'tier_3', 'tier_4'] as const).map((tierKey) => (
+                  >
+                    {submitting ? 'Saving...' : 'Create publisher'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </article>
+        )
+      }
+      tiers={
+        canManagePublisherControls && (
+          <article className="dir-fields">
+            <form
+              className="form-stack"
+              onSubmit={(event) => void handleUpdateTierSettings(event)}
+            >
+              <div className="panel-grid">
+                {(['tier_1', 'tier_2', 'tier_3', 'tier_4'] as const).map(
+                  (tierKey) => (
                     <label className="form-field" key={tierKey}>
-                      <span>{tierKey}</span>
+                      <span>{tierKey.replace('tier_', 'Tier ')} (%)</span>
                       <input
                         className="text-input"
                         type="number"
@@ -388,87 +380,100 @@ export function PublishersClient() {
                         onChange={(event) =>
                           setTierSettings((previous) => ({
                             ...previous,
-                            [tierKey]: event.target.value
+                            [tierKey]: event.target.value,
                           }))
                         }
                       />
                     </label>
-                  ))}
-                </div>
-                <div className="form-actions">
-                  <button className="button button--primary" type="submit" disabled={submitting}>
-                    {submitting ? 'Saving...' : 'Update tier settings'}
-                  </button>
-                </div>
-              </form>
-            </article>
-          ) : null}
-
-          <article className="panel">
-            <h2>Selected Publisher</h2>
-            {loading ? <p>Loading publisher...</p> : null}
-            {!loading && !selectedPublisher ? (
-              <p className="panel__muted">Select a publisher to inspect or edit it.</p>
-            ) : null}
-            {!loading && selectedPublisher ? (
-              <div className="form-stack">
-                <div className="detail-list">
-                  <p>
-                    <strong>Name:</strong> {selectedPublisher.publisher.name}
-                  </p>
-                  <p>
-                    <strong>Status:</strong> {selectedPublisher.publisher.status}
-                  </p>
-                  <p>
-                    <strong>Website:</strong> {selectedPublisher.publisher.website_url ?? 'Not set'}
-                  </p>
-                </div>
-
-                {canManagePublishers ? (
-                  <>
-                    <form className="form-stack" onSubmit={(event) => void handleUpdatePublisher(event)}>
-                      <PublisherFormFields
-                        form={editForm}
-                        disabled={submitting}
-                        canManagePublisherControls={canManagePublisherControls}
-                        onChange={setEditForm}
-                      />
-                      <div className="form-actions">
-                        <button className="button button--primary" type="submit" disabled={submitting}>
-                          {submitting ? 'Saving...' : 'Update publisher'}
-                        </button>
-                        <button
-                          className={
-                            selectedPublisher.publisher.status === 'archived'
-                              ? 'button button--primary'
-                              : 'button button--danger'
-                          }
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => void handleArchiveToggle()}
-                        >
-                          {submitting
-                            ? 'Saving...'
-                            : selectedPublisher.publisher.status === 'archived'
-                              ? 'Restore publisher'
-                              : 'Archive publisher'}
-                        </button>
-                      </div>
-                    </form>
-                  </>
-                ) : (
-                  <p className="panel__muted">
-                    This role can view publishers but cannot create, update, archive, or restore them.
-                  </p>
+                  )
                 )}
               </div>
-            ) : null}
+              <div className="form-actions">
+                <button
+                  className="button button--primary"
+                  type="submit"
+                  disabled={submitting}
+                >
+                  {submitting ? 'Saving...' : 'Update tier settings'}
+                </button>
+              </div>
+            </form>
           </article>
+        )
+      }
+      detail={
+        <article className="dir-fields">
+          {loading ? <p>Loading publisher...</p> : null}
+          {!loading && !selectedPublisher ? (
+            <p className="panel__muted">
+              Select a publisher to inspect or edit it.
+            </p>
+          ) : null}
+          {!loading && selectedPublisher ? (
+            <div className="form-stack">
+              <div className="detail-list">
+                <p>
+                  <strong>Name:</strong> {selectedPublisher.publisher.name}
+                </p>
+                <p>
+                  <strong>Status:</strong> {selectedPublisher.publisher.status}
+                </p>
+                <p>
+                  <strong>Website:</strong>{' '}
+                  {selectedPublisher.publisher.website_url ?? 'Not set'}
+                </p>
+              </div>
 
-          {error ? <p className="error-banner">{error}</p> : null}
-        </div>
-      </section>
-    </main>
+              {canManagePublishers ? (
+                <>
+                  <form
+                    className="form-stack"
+                    onSubmit={(event) => void handleUpdatePublisher(event)}
+                  >
+                    <PublisherFormFields
+                      form={editForm}
+                      disabled={submitting}
+                      canManagePublisherControls={canManagePublisherControls}
+                      onChange={setEditForm}
+                    />
+                    <div className="form-actions">
+                      <button
+                        className="button button--primary"
+                        type="submit"
+                        disabled={submitting}
+                      >
+                        {submitting ? 'Saving...' : 'Update publisher'}
+                      </button>
+                      <button
+                        className={
+                          selectedPublisher.publisher.status === 'archived'
+                            ? 'button button--primary'
+                            : 'button button--danger'
+                        }
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handleArchiveToggle()}
+                      >
+                        {submitting
+                          ? 'Saving...'
+                          : selectedPublisher.publisher.status === 'archived'
+                            ? 'Restore publisher'
+                            : 'Archive publisher'}
+                      </button>
+                    </div>
+                  </form>
+                </>
+              ) : (
+                <p className="panel__muted">
+                  This role can view publishers but cannot create, update,
+                  archive, or restore them.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </article>
+      }
+    />
   );
 }
 
@@ -476,17 +481,20 @@ function PublisherFormFields({
   form,
   disabled,
   canManagePublisherControls,
-  onChange
+  onChange,
 }: {
   form: PublisherFormState;
   disabled: boolean;
   canManagePublisherControls: boolean;
   onChange: (next: PublisherFormState) => void;
 }) {
-  function updateField<Key extends keyof PublisherFormState>(key: Key, value: PublisherFormState[Key]) {
+  function updateField<Key extends keyof PublisherFormState>(
+    key: Key,
+    value: PublisherFormState[Key]
+  ) {
     onChange({
       ...form,
-      [key]: value
+      [key]: value,
     });
   }
 
@@ -518,7 +526,9 @@ function PublisherFormFields({
           className="text-input"
           value={form.primary_contact_name}
           disabled={disabled}
-          onChange={(event) => updateField('primary_contact_name', event.target.value)}
+          onChange={(event) =>
+            updateField('primary_contact_name', event.target.value)
+          }
         />
       </label>
       <label className="form-field">
@@ -527,7 +537,9 @@ function PublisherFormFields({
           className="text-input"
           value={form.primary_contact_email}
           disabled={disabled}
-          onChange={(event) => updateField('primary_contact_email', event.target.value)}
+          onChange={(event) =>
+            updateField('primary_contact_email', event.target.value)
+          }
           placeholder="publisher@example.com"
         />
       </label>
@@ -550,7 +562,10 @@ function PublisherFormFields({
               value={form.publisher_tier}
               disabled={disabled}
               onChange={(event) =>
-                updateField('publisher_tier', event.target.value as PublisherFormState['publisher_tier'])
+                updateField(
+                  'publisher_tier',
+                  event.target.value as PublisherFormState['publisher_tier']
+                )
               }
             >
               <option value="tier_1">tier_1</option>
@@ -568,7 +583,9 @@ function PublisherFormFields({
               max="100"
               value={form.publisher_postback_percent}
               disabled={disabled}
-              onChange={(event) => updateField('publisher_postback_percent', event.target.value)}
+              onChange={(event) =>
+                updateField('publisher_postback_percent', event.target.value)
+              }
             />
           </label>
         </div>
@@ -586,12 +603,14 @@ function toRequestPayload(
     website_url: emptyToNull(form.website_url),
     primary_contact_name: emptyToNull(form.primary_contact_name),
     primary_contact_email: emptyToNull(form.primary_contact_email),
-    notes: emptyToNull(form.notes)
+    notes: emptyToNull(form.notes),
   };
 
   if (includeControls) {
     payload.publisher_tier = form.publisher_tier;
-    payload.publisher_postback_percent = emptyToNumber(form.publisher_postback_percent);
+    payload.publisher_postback_percent = emptyToNumber(
+      form.publisher_postback_percent
+    );
   }
 
   return payload;
@@ -605,7 +624,7 @@ function toFormState(publisher: Publisher): PublisherFormState {
     primary_contact_email: publisher.primary_contact_email ?? '',
     notes: publisher.notes ?? '',
     publisher_tier: publisher.publisher_tier,
-    publisher_postback_percent: publisher.publisher_postback_percent.toString()
+    publisher_postback_percent: publisher.publisher_postback_percent.toString(),
   };
 }
 
