@@ -290,6 +290,7 @@
 - Response contract:
   - `user.id`
   - `user.email`
+  - `user.platform_admin` (boolean for navigation only, internal endpoints enforce authorization independently)
   - `user.email_verified`
   - `user.created_at`
   - `session.id`

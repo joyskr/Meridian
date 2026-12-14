@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { PublicAuthLayout } from '../../components/PublicAuthLayout';
-import { getErrorMessage, apiFetch, getApiBaseUrl } from '../../lib/api';
+import { getErrorMessage, apiFetch } from '../../lib/api';
 import { resolvePostLoginDestination } from '../../lib/post-login-routing';
 
 type LoginResponse = {
   user: {
     email: string;
+    platform_admin?: boolean;
   };
 };
 
@@ -52,11 +53,7 @@ export function LoginClient() {
         body: JSON.stringify({ email, password })
       });
 
-      const destination = await resolvePostLoginDestination({
-        baseUrl: getApiBaseUrl(),
-        email: response.user.email,
-        platformAdminEmails: process.env.NEXT_PUBLIC_PLATFORM_ADMIN_EMAILS ?? ''
-      });
+      const destination = resolvePostLoginDestination(response.user);
       setSuccess(
         destination === '/internal'
           ? `Signed in as ${response.user.email}. Redirecting to the Ops console.`

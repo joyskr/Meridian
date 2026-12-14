@@ -31,6 +31,7 @@ try {
   });
 
   assert.equal(loginResponse.status, 200);
+  assert.equal(loginResponse.body.user.platform_admin, false);
   assert.deepEqual(Object.keys(loginResponse.body).sort(), ['session', 'user']);
   assert.deepEqual(Object.keys(loginResponse.body.session).sort(), ['current', 'expires_at', 'id']);
   assert.equal(Array.isArray(loginResponse.headers['set-cookie']), true);

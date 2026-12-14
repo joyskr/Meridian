@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CurrentOrganizationResponse } from '@meridian/contracts';
 import { apiFetch } from '../lib/api';
@@ -23,7 +23,7 @@ type NavItem = {
 
 const PRIMARY_NAV: NavItem[] = [
   {
-    href: '/',
+    href: '/dashboard',
     label: 'Dashboard',
     summary: 'Overview and module shortcuts'
   },
@@ -103,10 +103,16 @@ const PUBLIC_ROUTES = [
   '/support'
 ];
 
+export const WorkspaceContext = createContext<{
+  organization: CurrentOrganizationResponse | null;
+  status: 'loading' | 'ready' | 'error';
+}>({ organization: null, status: 'loading' });
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const [organization, setOrganization] = useState<CurrentOrganizationResponse | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname ?? '/');
   const isInternalRoute = pathname?.startsWith('/internal') ?? false;
 
@@ -115,6 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       return;
     }
 
+    setStatus('loading');
     let active = true;
 
     async function loadShellState() {
@@ -130,6 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         setSessionEmail(sessionResponse.user.email);
         setOrganization(organizationResponse);
+        setStatus('ready');
       } catch {
         if (!active) {
           return;
@@ -137,6 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         setSessionEmail(null);
         setOrganization(null);
+        setStatus('error');
       }
     }
 
@@ -145,7 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [isPublicRoute, isInternalRoute]);
+  }, [isPublicRoute, isInternalRoute, pathname]);
 
   if (isPublicRoute) {
     return <div className="public-app">{children}</div>;
@@ -216,7 +225,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="app-shell__main">{children}</main>
+        <main className="app-shell__main">
+          <WorkspaceContext.Provider value={{ organization, status }}>
+            {children}
+          </WorkspaceContext.Provider>
+        </main>
       </div>
     </div>
   );

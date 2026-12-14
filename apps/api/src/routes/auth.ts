@@ -53,7 +53,10 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
 
       response.setHeader('Set-Cookie', createSessionCookie(config, result.rawSessionToken, new Date(result.session.expires_at)));
       response.status(200).json({
-        user: result.user,
+        user: {
+          ...result.user,
+          platform_admin: config.platformAdminEmails.includes(result.user.email.trim().toLowerCase())
+        },
         session: result.session
       });
     } catch (error) {

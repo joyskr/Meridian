@@ -1,6 +1,3 @@
-export function resolvePostLoginDestination(input: {
-  baseUrl: string;
-  fetchImpl?: typeof fetch;
-  email?: string;
-  platformAdminEmails?: string;
-}): Promise<'/internal' | '/onboarding'>;
+export function resolvePostLoginDestination(user: {
+  platform_admin?: boolean;
+}): '/internal' | '/onboarding';
