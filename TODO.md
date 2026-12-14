@@ -306,6 +306,7 @@
 - [x] Route Dashboard to the current workspace and avoid admin-only requests at login
 - [x] Add daily dashboard metrics, period filters and agency shortcuts
 - [x] Refresh payouts, reports, billing, audit and internal operations for desktop and mobile
+- [x] Restrict the Internal navigation and console to platform administrators
 - [x] Refresh onboarding, team, advertiser, publisher, offer and assignment pages with responsive lists and editor panels
 - [x] Keep hooks consistent across login navigation and proxy session requests through the frontend origin
 - [x] Configure production CORS allowlist for `meridian.rovminds.com` and `track.meridian.rovminds.com`

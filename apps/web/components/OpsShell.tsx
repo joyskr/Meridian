@@ -22,14 +22,10 @@ import {
 import './finance.css';
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
+import { redirect, usePathname } from 'next/navigation';
 import { apiFetch } from '../lib/api';
 
-type SessionResponse = {
-  user: {
-    email: string;
-  };
-};
+import type { CurrentSessionResponse } from '@meridian/contracts';
 
 type OpsNavItem = {
   href: string;
@@ -96,21 +92,22 @@ const OPS_NAV: Array<{ title: string; items: OpsNavItem[] }> = [
 
 export function OpsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [user, setUser] = useState<CurrentSessionResponse['user'] | null>();
 
   useEffect(() => {
     let active = true;
 
     async function loadSession() {
       try {
-        const response = await apiFetch<SessionResponse>('/auth/session');
+        const response =
+          await apiFetch<CurrentSessionResponse>('/auth/session');
 
         if (active) {
-          setSessionEmail(response.user.email);
+          setUser(response.user);
         }
       } catch {
         if (active) {
-          setSessionEmail(null);
+          setUser(null);
         }
       }
     }
@@ -131,6 +128,10 @@ export function OpsShell({ children }: { children: ReactNode }) {
   );
 
   const [open, setOpen] = useState(false);
+  if (user === undefined) return <p role="status">Checking access…</p>;
+  if (!user) redirect('/login');
+  if (user.platform_admin !== true) redirect('/dashboard');
+  const sessionEmail = user.email;
   return (
     <div
       className={open ? 'app-shell workspace menu-open' : 'app-shell workspace'}

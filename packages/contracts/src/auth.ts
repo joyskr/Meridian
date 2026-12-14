@@ -40,12 +40,12 @@ export type LoginRequest = {
 };
 
 export type LoginResponse = {
-  user: AuthUser;
+  user: AuthUser & { platform_admin: boolean };
   session: AuthSession;
 };
 
 export type CurrentSessionResponse = {
-  user: AuthUser;
+  user: AuthUser & { platform_admin: boolean };
   session: AuthSession;
 };
 

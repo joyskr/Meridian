@@ -13,6 +13,10 @@ type AuthRouterDependencies = {
 
 export function createAuthRouter({ authService, config }: AuthRouterDependencies) {
   const authRouter = Router();
+  const sessionUser = <T extends { email: string }>(user: T) => ({
+    ...user,
+    platform_admin: config.platformAdminEmails.includes(user.email.trim().toLowerCase())
+  });
 
   authRouter.post('/auth/signup', async (request, response, next) => {
     try {
@@ -53,10 +57,7 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
 
       response.setHeader('Set-Cookie', createSessionCookie(config, result.rawSessionToken, new Date(result.session.expires_at)));
       response.status(200).json({
-        user: {
-          ...result.user,
-          platform_admin: config.platformAdminEmails.includes(result.user.email.trim().toLowerCase())
-        },
+        user: sessionUser(result.user),
         session: result.session
       });
     } catch (error) {
@@ -74,7 +75,8 @@ export function createAuthRouter({ authService, config }: AuthRouterDependencies
 
       const result = await authService.getCurrentSession(sessionToken);
 
-      response.status(200).json(result);
+      response.setHeader('Cache-Control', 'private, no-store');
+      response.status(200).json({ ...result, user: sessionUser(result.user) });
     } catch (error) {
       next(error);
     }

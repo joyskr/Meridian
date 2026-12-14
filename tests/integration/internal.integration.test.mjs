@@ -8,6 +8,11 @@ const context = await createAuthTestContext({
 
 try {
   const fixture = await createInternalFixture(context);
+  const ownerSession = await fixture.ownerAgentA.get('/auth/session');
+  const adminSession = await fixture.platformAdminAgent.get('/auth/session');
+  assert.equal(ownerSession.body.user.platform_admin, false);
+  assert.equal(adminSession.body.user.platform_admin, true);
+  assert.equal((await fixture.ownerAgentA.get('/internal/users')).status, 403);
 
   const search = await fixture.platformAdminAgent.get(
     '/internal/search?q=internal%20fixture&entity_type=organization&sort_by=display_label&sort_direction=asc&page=1&page_size=5'

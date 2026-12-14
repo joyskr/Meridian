@@ -27,11 +27,7 @@ import type { CurrentOrganizationResponse } from '@meridian/contracts';
 import { apiFetch } from '../lib/api';
 import { OpsShell } from './OpsShell';
 
-type SessionResponse = {
-  user: {
-    email: string;
-  };
-};
+import type { CurrentSessionResponse } from '@meridian/contracts';
 
 const icons: Record<string, typeof LayoutDashboard> = {
   Dashboard: LayoutDashboard,
@@ -147,7 +143,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [user, setUser] = useState<CurrentSessionResponse['user'] | null>(null);
+  const sessionEmail = user?.email;
   const [organization, setOrganization] =
     useState<CurrentOrganizationResponse | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
@@ -157,6 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isInternalRoute = pathname?.startsWith('/internal') ?? false;
 
   useEffect(() => {
+    setUser(null);
     if (isPublicRoute || isInternalRoute) {
       return;
     }
@@ -167,7 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     async function loadShellState() {
       try {
         const [sessionResponse, organizationResponse] = await Promise.all([
-          apiFetch<SessionResponse>('/auth/session'),
+          apiFetch<CurrentSessionResponse>('/auth/session'),
           apiFetch<CurrentOrganizationResponse>('/organizations/current'),
         ]);
 
@@ -175,7 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           return;
         }
 
-        setSessionEmail(sessionResponse.user.email);
+        setUser(sessionResponse.user);
         setOrganization(organizationResponse);
         setStatus('ready');
       } catch {
@@ -183,7 +181,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           return;
         }
 
-        setSessionEmail(null);
+        setUser(null);
         setOrganization(null);
         setStatus('error');
       }
@@ -247,7 +245,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="app-shell__nav-group">
           <p className="app-shell__nav-label">Finance and Ops</p>
           <nav className="app-nav">
-            {SECONDARY_NAV.map((item) => (
+            {SECONDARY_NAV.filter(
+              (item) =>
+                item.href !== '/internal' || user?.platform_admin === true
+            ).map((item) => (
               <SidebarLink
                 key={item.href ?? item.label}
                 item={item}
