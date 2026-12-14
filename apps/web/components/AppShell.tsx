@@ -1,5 +1,24 @@
 'use client';
 
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  Megaphone,
+  Radio,
+  Tags,
+  Link2,
+  Wallet,
+  ChartNoAxesCombined,
+  CreditCard,
+  History,
+  ShieldCheck,
+  Menu,
+  X,
+  ChevronsUpDown,
+  PanelsTopLeft,
+} from 'lucide-react';
+import './workspace.css';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useEffect, useState } from 'react';
@@ -14,6 +33,21 @@ type SessionResponse = {
   };
 };
 
+const icons: Record<string, typeof LayoutDashboard> = {
+  Dashboard: LayoutDashboard,
+  Onboarding: Building2,
+  Team: Users,
+  Advertisers: Megaphone,
+  Publishers: Radio,
+  Offers: Tags,
+  Assignments: Link2,
+  Payouts: Wallet,
+  Reports: ChartNoAxesCombined,
+  Billing: CreditCard,
+  Audit: History,
+  Internal: ShieldCheck,
+};
+
 type NavItem = {
   href?: string;
   label: string;
@@ -25,71 +59,71 @@ const PRIMARY_NAV: NavItem[] = [
   {
     href: '/dashboard',
     label: 'Dashboard',
-    summary: 'Overview and module shortcuts'
+    summary: 'Overview and module shortcuts',
   },
   {
     href: '/onboarding',
     label: 'Onboarding',
-    summary: 'Organization bootstrap and selection'
+    summary: 'Organization bootstrap and selection',
   },
   {
     href: '/team',
     label: 'Team',
-    summary: 'Membership and RBAC administration'
+    summary: 'Membership and RBAC administration',
   },
   {
     href: '/advertisers',
     label: 'Advertisers',
-    summary: 'Advertiser master records'
+    summary: 'Advertiser master records',
   },
   {
     href: '/publishers',
     label: 'Publishers',
-    summary: 'Publisher records and tier controls'
+    summary: 'Publisher records and tier controls',
   },
   {
     href: '/offers',
     label: 'Offers',
-    summary: 'Offer lifecycle and event payouts'
+    summary: 'Offer lifecycle and event payouts',
   },
   {
     href: '/offer-assignments',
     label: 'Assignments',
-    summary: 'Publisher assignment and tracking control'
+    summary: 'Publisher assignment and tracking control',
   },
   {
     label: 'Conversions',
     summary: 'Existing API module without a dedicated web route in this slice',
-    disabled: true
-  }
+    disabled: true,
+  },
 ];
 
 const SECONDARY_NAV: NavItem[] = [
   {
     href: '/payouts',
     label: 'Payouts',
-    summary: 'Batches, rows, and adjustments'
+    summary: 'Batches, rows, and adjustments',
   },
   {
     href: '/reports',
     label: 'Reports',
-    summary: 'Read-only operational reporting'
+    summary: 'Read-only operational reporting',
   },
   {
     href: '/billing',
     label: 'Billing',
-    summary: 'Subscription, entitlement, and usage state'
+    summary: 'Subscription, entitlement, and usage state',
   },
   {
     href: '/audit',
     label: 'Audit',
-    summary: 'Immutable organization audit trail'
+    summary: 'Immutable organization audit trail',
   },
   {
     href: '/internal',
     label: 'Internal',
-    summary: 'Platform-only support operations'
-  }
+    summary: 'Platform-only support operations',
+  },
 ];
 
 const PUBLIC_ROUTES = [
@@ -100,7 +134,7 @@ const PUBLIC_ROUTES = [
   '/reset-password',
   '/verify-email',
   '/resources',
-  '/support'
+  '/support',
 ];
 
 export const WorkspaceContext = createContext<{
@@ -110,9 +144,14 @@ export const WorkspaceContext = createContext<{
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [pathname]);
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [organization, setOrganization] = useState<CurrentOrganizationResponse | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [organization, setOrganization] =
+    useState<CurrentOrganizationResponse | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading'
+  );
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname ?? '/');
   const isInternalRoute = pathname?.startsWith('/internal') ?? false;
 
@@ -128,7 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       try {
         const [sessionResponse, organizationResponse] = await Promise.all([
           apiFetch<SessionResponse>('/auth/session'),
-          apiFetch<CurrentOrganizationResponse>('/organizations/current')
+          apiFetch<CurrentOrganizationResponse>('/organizations/current'),
         ]);
 
         if (!active) {
@@ -169,21 +208,37 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="app-shell">
-      <aside className="app-shell__sidebar">
+    <div
+      className={
+        menuOpen ? 'app-shell workspace menu-open' : 'app-shell workspace'
+      }
+    >
+      <aside id="workspace-menu" className="app-shell__sidebar">
         <div className="app-shell__brand">
-          <div className="app-shell__brand-mark">M</div>
+          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <rect width="36" height="36" rx="10" fill="#4354ed" />
+            <path
+              d="M6 25 13 11 18 21 23 11 30 25"
+              fill="none"
+              stroke="white"
+              strokeLinejoin="round"
+              strokeWidth="3.5"
+            />
+          </svg>
           <div>
             <p className="app-shell__brand-name">Meridian</p>
-            <p className="app-shell__brand-meta">Agency operations console</p>
           </div>
         </div>
 
         <div className="app-shell__nav-group">
           <p className="app-shell__nav-label">Workspace</p>
           <nav className="app-nav">
-            {PRIMARY_NAV.map((item) => (
-              <SidebarLink key={item.href ?? item.label} item={item} pathname={pathname} />
+            {PRIMARY_NAV.filter((item) => !item.disabled).map((item) => (
+              <SidebarLink
+                key={item.href ?? item.label}
+                item={item}
+                pathname={pathname}
+              />
             ))}
           </nav>
         </div>
@@ -192,37 +247,54 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="app-shell__nav-label">Finance and Ops</p>
           <nav className="app-nav">
             {SECONDARY_NAV.map((item) => (
-              <SidebarLink key={item.href ?? item.label} item={item} pathname={pathname} />
+              <SidebarLink
+                key={item.href ?? item.label}
+                item={item}
+                pathname={pathname}
+              />
             ))}
           </nav>
         </div>
 
         <div className="app-shell__sidebar-footer">
-          <div className="app-shell__identity">
-            <p className="app-shell__identity-label">Signed in</p>
-            <p className="app-shell__identity-value">{sessionEmail ?? 'API session unavailable'}</p>
+          <div className="userBadge">
+            {sessionEmail?.[0]?.toUpperCase() ?? '–'}
           </div>
-          <div className="app-shell__identity">
-            <p className="app-shell__identity-label">Organization</p>
-            <p className="app-shell__identity-value">
-              {organization?.organization?.name ?? 'No active organization'}
-            </p>
-            <p className="app-shell__identity-detail">
-              {organization?.membership?.role ?? 'No active role'}
-            </p>
+          <div className="userDetails">
+            <strong>{organization?.membership?.role ?? 'Member'}</strong>
+            <span title={sessionEmail ?? ''}>
+              {sessionEmail ?? 'Session unavailable'}
+            </span>
           </div>
         </div>
       </aside>
 
       <div className="app-shell__content">
         <header className="app-shell__topbar">
-          <div>
-            <p className="app-shell__topbar-label">Current module</p>
-            <h1 className="app-shell__topbar-title">{currentNav?.label ?? 'Meridian'}</h1>
-          </div>
-          <div className="app-shell__topbar-meta">
-            <p>{currentNav?.summary ?? 'Frontend presentation layer only'}</p>
-          </div>
+          <button
+            className="menuToggle"
+            aria-label="Toggle navigation"
+            aria-controls="workspace-menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? <X /> : <Menu />}
+          </button>
+          <PanelsTopLeft size={18} aria-hidden="true" />
+          <h1 className="app-shell__topbar-title">
+            {currentNav?.label ?? 'Meridian'}
+          </h1>
+          <Link
+            className="orgPicker"
+            href="/onboarding"
+            title="Switch organization"
+          >
+            <Building2 size={16} />
+            <span>
+              {organization?.organization?.name ?? 'Select organization'}
+            </span>
+            <ChevronsUpDown size={15} />
+          </Link>
         </header>
 
         <main className="app-shell__main">
@@ -235,25 +307,38 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-function SidebarLink({ item, pathname }: { item: NavItem; pathname: string | null }) {
+function SidebarLink({
+  item,
+  pathname,
+}: {
+  item: NavItem;
+  pathname: string | null;
+}) {
   if (item.disabled || !item.href) {
     return (
-      <div className="app-nav__link app-nav__link--disabled" aria-disabled="true">
+      <div
+        className="app-nav__link app-nav__link--disabled"
+        aria-disabled="true"
+      >
         <span className="app-nav__title">{item.label}</span>
         <span className="app-nav__summary">{item.summary}</span>
       </div>
     );
   }
 
+  const Icon = icons[item.label] ?? LayoutDashboard;
   const active = matchesPath(pathname, item.href);
 
   return (
     <Link
-      className={active ? 'app-nav__link app-nav__link--active' : 'app-nav__link'}
+      className={
+        active ? 'app-nav__link app-nav__link--active' : 'app-nav__link'
+      }
+      aria-current={active ? 'page' : undefined}
       href={item.href}
     >
+      <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
       <span className="app-nav__title">{item.label}</span>
-      <span className="app-nav__summary">{item.summary}</span>
     </Link>
   );
 }

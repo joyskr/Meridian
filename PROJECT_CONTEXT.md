@@ -488,6 +488,7 @@
   - the Next.js ESLint plugin warning is now resolved and `npm run build` completes cleanly
 - Netlify builds read `NEXT_PUBLIC_API_BASE_URL` from the site environment. Next.js proxies browser requests from `/api` to the configured API origin so session cookies stay first-party. Keep the frontend origin in the backend CORS allowlist. Rebuild after changes.
 - The workspace Dashboard lives at `/dashboard`. Login routes by the server-provided `user.platform_admin` flag. Agency users select their organization through onboarding.
+- Dashboard totals use UTC days from the traffic and conversion reports. The conversion rate divides finalized events by clicks over the selected period.
 - The API now falls back to Railway's injected `PORT` so production health checks can bind correctly
 - Phase 7.2 payout adjustment architecture has been reviewed and frozen as append-only payout correction records
 - Waiting for review before Phase 11.2 implementation
