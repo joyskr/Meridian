@@ -1,11 +1,19 @@
 'use client';
+import { Finance } from '../../components/Finance';
+import { useRef } from 'react';
+import { History } from 'lucide-react';
 
 import { useEffect, useState } from 'react';
-import type { AuditLogEntry, AuditLogResponse, AuditLogsResponse, CurrentOrganizationResponse } from '@meridian/contracts';
+import type {
+  AuditLogEntry,
+  AuditLogResponse,
+  AuditLogsResponse,
+  CurrentOrganizationResponse,
+} from '@meridian/contracts';
 import { EmptyState } from '../../components/EmptyState';
-import { ErrorState } from '../../components/ErrorState';
+
 import { LoadingState } from '../../components/LoadingState';
-import { PageHeader } from '../../components/PageHeader';
+
 import { PaginationControls } from '../../components/PaginationControls';
 import { SearchInput } from '../../components/SearchInput';
 import { SectionCard } from '../../components/SectionCard';
@@ -44,22 +52,25 @@ const DEFAULT_FILTERS: AuditFilters = {
   actorUserId: '',
   actorMembershipId: '',
   startDate: '',
-  endDate: ''
+  endDate: '',
 };
 const DEFAULT_CONTROLS: AuditControls = {
   sortBy: 'created_at',
   sortDirection: 'desc',
   page: 1,
-  pageSize: 25
+  pageSize: 25,
 };
 
 export function AuditClient() {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [currentOrganization, setCurrentOrganization] = useState<CurrentOrganizationResponse | null>(null);
+  const [currentOrganization, setCurrentOrganization] =
+    useState<CurrentOrganizationResponse | null>(null);
   const [filters, setFilters] = useState<AuditFilters>(DEFAULT_FILTERS);
   const [controls, setControls] = useState<AuditControls>(DEFAULT_CONTROLS);
   const [auditLogs, setAuditLogs] = useState<AuditLogsResponse | null>(null);
-  const [selectedAuditLog, setSelectedAuditLog] = useState<AuditLogEntry | null>(null);
+  const [selectedAuditLog, setSelectedAuditLog] =
+    useState<AuditLogEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -76,7 +87,7 @@ export function AuditClient() {
     try {
       const [sessionResponse, currentResponse] = await Promise.all([
         apiFetch<SessionResponse>('/auth/session'),
-        apiFetch<CurrentOrganizationResponse>('/organizations/current')
+        apiFetch<CurrentOrganizationResponse>('/organizations/current'),
       ]);
 
       setSessionEmail(sessionResponse.user.email);
@@ -99,11 +110,19 @@ export function AuditClient() {
     }
   }
 
-  async function fetchAuditLogs(nextFilters: AuditFilters, nextControls: AuditControls) {
-    return apiFetch<AuditLogsResponse>(`/audit-logs?${buildAuditQueryString(nextFilters, nextControls)}`);
+  async function fetchAuditLogs(
+    nextFilters: AuditFilters,
+    nextControls: AuditControls
+  ) {
+    return apiFetch<AuditLogsResponse>(
+      `/audit-logs?${buildAuditQueryString(nextFilters, nextControls)}`
+    );
   }
 
-  async function reloadAuditLogs(nextFilters: AuditFilters, nextControls: AuditControls) {
+  async function reloadAuditLogs(
+    nextFilters: AuditFilters,
+    nextControls: AuditControls
+  ) {
     setSubmitting(true);
     setError(null);
 
@@ -120,7 +139,9 @@ export function AuditClient() {
         return;
       }
 
-      const matching = logs.audit_logs.find((log) => log.audit_log_id === selectedId);
+      const matching = logs.audit_logs.find(
+        (log) => log.audit_log_id === selectedId
+      );
       setSelectedAuditLog(matching ?? logs.audit_logs[0] ?? null);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -134,8 +155,11 @@ export function AuditClient() {
     setError(null);
 
     try {
-      const response = await apiFetch<AuditLogResponse>(`/audit-logs/${auditLogId}`);
+      const response = await apiFetch<AuditLogResponse>(
+        `/audit-logs/${auditLogId}`
+      );
       setSelectedAuditLog(response.audit_log);
+      dialog.current?.showModal();
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -144,58 +168,29 @@ export function AuditClient() {
   }
 
   return (
-    <main className="page-shell">
-      <PageHeader
-        eyebrow="Phase 10.1"
-        title="Audit trail"
-        description={
-          <p>
-            Audit logs are append-only and read-only. Filter, sort, and page through the
-            organization trail without introducing any mutation or restore flow.
-          </p>
-        }
-      />
-
-      <div className="panel-grid">
-        <SectionCard title="Session" dense>
-          {loading ? (
-            <LoadingState label="Loading session..." />
-          ) : (
-            <>
-              <p>{sessionEmail ?? 'No authenticated API session.'}</p>
-              <p className="panel__muted">
-                Current role: {currentOrganization?.membership?.role ?? 'No active organization'}
-              </p>
-            </>
-          )}
-        </SectionCard>
-
-        <SectionCard title="Current organization" dense>
-          {loading ? <LoadingState label="Loading organization..." /> : null}
-          {!loading && currentOrganization?.organization ? (
-            <div className="detail-list">
-              <p>{currentOrganization.organization.name}</p>
-              <p>Audit reads are limited to owner and admin memberships.</p>
-            </div>
-          ) : null}
-          {!loading && !currentOrganization?.organization ? (
-            <EmptyState
-              title="No active organization"
-              description="Select an organization before loading the tenant audit trail."
-            />
-          ) : null}
-        </SectionCard>
-      </div>
-
+    <Finance
+      icon={History}
+      title="Audit trail"
+      description="Review who changed each record and compare its previous and current values."
+      error={error}
+      needsOrg={
+        !loading && !!sessionEmail && !currentOrganization?.organization
+      }
+    >
+      {' '}
       <SectionCard
-        title="Audit filters"
+        title="Filter events"
         actions={
           <div className="report-filter-actions">
             <button
               className="button"
               type="button"
-              disabled={loading || submitting || !currentOrganization?.organization}
-              onClick={() => void reloadAuditLogs(filters, { ...controls, page: 1 })}
+              disabled={
+                loading || submitting || !currentOrganization?.organization
+              }
+              onClick={() =>
+                void reloadAuditLogs(filters, { ...controls, page: 1 })
+              }
             >
               Apply filters
             </button>
@@ -203,7 +198,9 @@ export function AuditClient() {
               className="button"
               type="button"
               disabled={loading || submitting}
-              onClick={() => void reloadAuditLogs(DEFAULT_FILTERS, DEFAULT_CONTROLS)}
+              onClick={() =>
+                void reloadAuditLogs(DEFAULT_FILTERS, DEFAULT_CONTROLS)
+              }
             >
               Reset filters
             </button>
@@ -216,7 +213,9 @@ export function AuditClient() {
             placeholder="billing_subscription_active"
             value={filters.action}
             disabled={loading || submitting}
-            onChange={(value) => setFilters((current) => ({ ...current, action: value }))}
+            onChange={(value) =>
+              setFilters((current) => ({ ...current, action: value }))
+            }
           />
 
           <SearchInput
@@ -224,7 +223,9 @@ export function AuditClient() {
             placeholder="publisher"
             value={filters.entityType}
             disabled={loading || submitting}
-            onChange={(value) => setFilters((current) => ({ ...current, entityType: value }))}
+            onChange={(value) =>
+              setFilters((current) => ({ ...current, entityType: value }))
+            }
           />
 
           <SearchInput
@@ -232,7 +233,9 @@ export function AuditClient() {
             placeholder="usr_..."
             value={filters.actorUserId}
             disabled={loading || submitting}
-            onChange={(value) => setFilters((current) => ({ ...current, actorUserId: value }))}
+            onChange={(value) =>
+              setFilters((current) => ({ ...current, actorUserId: value }))
+            }
           />
 
           <SearchInput
@@ -243,7 +246,7 @@ export function AuditClient() {
             onChange={(value) =>
               setFilters((current) => ({
                 ...current,
-                actorMembershipId: value
+                actorMembershipId: value,
               }))
             }
           />
@@ -256,7 +259,10 @@ export function AuditClient() {
               value={filters.startDate}
               disabled={loading || submitting}
               onChange={(event) =>
-                setFilters((current) => ({ ...current, startDate: event.target.value }))
+                setFilters((current) => ({
+                  ...current,
+                  startDate: event.target.value,
+                }))
               }
             />
           </label>
@@ -269,7 +275,10 @@ export function AuditClient() {
               value={filters.endDate}
               disabled={loading || submitting}
               onChange={(event) =>
-                setFilters((current) => ({ ...current, endDate: event.target.value }))
+                setFilters((current) => ({
+                  ...current,
+                  endDate: event.target.value,
+                }))
               }
             />
           </label>
@@ -284,7 +293,7 @@ export function AuditClient() {
                 void reloadAuditLogs(filters, {
                   ...controls,
                   pageSize: Number.parseInt(event.target.value, 10) as PageSize,
-                  page: 1
+                  page: 1,
                 })
               }
             >
@@ -297,9 +306,10 @@ export function AuditClient() {
           </label>
         </div>
       </SectionCard>
-
-      <div className="panel-grid">
-        <SectionCard title="Audit log list" description="Append-only list ordered by the active filters.">
+      <div className="auditList">
+        <SectionCard
+          title={`Events · ${auditLogs?.pagination.total_rows ?? '—'}`}
+        >
           {loading ? <LoadingState label="Loading audit logs..." /> : null}
           {!loading && auditLogs && auditLogs.audit_logs.length === 0 ? (
             <EmptyState
@@ -313,11 +323,12 @@ export function AuditClient() {
                 <table className="data-table">
                   <thead>
                     <tr>
+                      <th>Detail</th>
                       {[
                         ['created_at', 'Created'],
                         ['action', 'Action'],
                         ['entity_type', 'Entity type'],
-                        ['entity_id', 'Entity ID']
+                        ['entity_id', 'Entity ID'],
                       ].map(([key, label]) => (
                         <th key={key}>
                           <button
@@ -328,10 +339,11 @@ export function AuditClient() {
                                 ...controls,
                                 sortBy: key as AuditSortBy,
                                 sortDirection:
-                                  controls.sortBy === key && controls.sortDirection === 'asc'
+                                  controls.sortBy === key &&
+                                  controls.sortDirection === 'asc'
                                     ? 'desc'
                                     : 'asc',
-                                page: 1
+                                page: 1,
                               })
                             }
                           >
@@ -347,27 +359,28 @@ export function AuditClient() {
                         </th>
                       ))}
                       <th>Actor</th>
-                      <th>Detail</th>
                     </tr>
                   </thead>
                   <tbody>
                     {auditLogs.audit_logs.map((auditLog) => (
                       <tr key={auditLog.audit_log_id}>
-                        <td>{formatDateTime(auditLog.created_at)}</td>
-                        <td>{auditLog.action}</td>
-                        <td>{auditLog.entity_type}</td>
-                        <td>{auditLog.entity_id}</td>
-                        <td>{auditLog.actor_membership_id}</td>
                         <td>
                           <button
                             className="button"
                             type="button"
                             disabled={detailLoading}
-                            onClick={() => void loadAuditDetail(auditLog.audit_log_id)}
+                            onClick={() =>
+                              void loadAuditDetail(auditLog.audit_log_id)
+                            }
                           >
                             View
                           </button>
                         </td>
+                        <td>{formatDateTime(auditLog.created_at)}</td>
+                        <td>{auditLog.action}</td>
+                        <td>{auditLog.entity_type}</td>
+                        <td>{auditLog.entity_id}</td>
+                        <td>{auditLog.actor_membership_id}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -384,13 +397,13 @@ export function AuditClient() {
                 onPrevious={() =>
                   void reloadAuditLogs(filters, {
                     ...controls,
-                    page: Math.max(1, controls.page - 1)
+                    page: Math.max(1, controls.page - 1),
                   })
                 }
                 onNext={() =>
                   void reloadAuditLogs(filters, {
                     ...controls,
-                    page: controls.page + 1
+                    page: controls.page + 1,
                   })
                 }
               />
@@ -398,71 +411,87 @@ export function AuditClient() {
           ) : null}
         </SectionCard>
 
-        <SectionCard title="Audit log detail">
-          {detailLoading ? <LoadingState label="Loading detail..." /> : null}
-          {!detailLoading && !selectedAuditLog ? (
-            <EmptyState
-              title="No audit row selected"
-              description="Select an audit row to inspect the immutable detail."
-            />
-          ) : null}
-          {!detailLoading && selectedAuditLog ? (
-            <>
-              <dl className="detail-list">
-                <div>
-                  <dt>Audit log ID</dt>
-                  <dd>{selectedAuditLog.audit_log_id}</dd>
-                </div>
-                <div>
-                  <dt>Action</dt>
-                  <dd>{selectedAuditLog.action}</dd>
-                </div>
-                <div>
-                  <dt>Entity type</dt>
-                  <dd>{selectedAuditLog.entity_type}</dd>
-                </div>
-                <div>
-                  <dt>Entity ID</dt>
-                  <dd>{selectedAuditLog.entity_id}</dd>
-                </div>
-                <div>
-                  <dt>Actor user ID</dt>
-                  <dd>{selectedAuditLog.actor_user_id}</dd>
-                </div>
-                <div>
-                  <dt>Actor membership ID</dt>
-                  <dd>{selectedAuditLog.actor_membership_id}</dd>
-                </div>
-                <div>
-                  <dt>Organization ID</dt>
-                  <dd>{selectedAuditLog.organization_id}</dd>
-                </div>
-                <div>
-                  <dt>Created at</dt>
-                  <dd>{formatDateTime(selectedAuditLog.created_at)}</dd>
-                </div>
-              </dl>
+        <dialog ref={dialog} aria-label="Audit event">
+          <SectionCard
+            title="Event details"
+            actions={
+              <button
+                className="button"
+                onClick={() => dialog.current?.close()}
+              >
+                Close
+              </button>
+            }
+          >
+            {detailLoading ? <LoadingState label="Loading detail..." /> : null}
+            {!detailLoading && !selectedAuditLog ? (
+              <EmptyState
+                title="No audit row selected"
+                description="Select an audit row to inspect the immutable detail."
+              />
+            ) : null}
+            {!detailLoading && selectedAuditLog ? (
+              <>
+                <dl className="detail-list">
+                  <div>
+                    <dt>Audit log ID</dt>
+                    <dd>{selectedAuditLog.audit_log_id}</dd>
+                  </div>
+                  <div>
+                    <dt>Action</dt>
+                    <dd>{selectedAuditLog.action}</dd>
+                  </div>
+                  <div>
+                    <dt>Entity type</dt>
+                    <dd>{selectedAuditLog.entity_type}</dd>
+                  </div>
+                  <div>
+                    <dt>Entity ID</dt>
+                    <dd>{selectedAuditLog.entity_id}</dd>
+                  </div>
+                  <div>
+                    <dt>Actor user ID</dt>
+                    <dd>{selectedAuditLog.actor_user_id}</dd>
+                  </div>
+                  <div>
+                    <dt>Actor membership ID</dt>
+                    <dd>{selectedAuditLog.actor_membership_id}</dd>
+                  </div>
+                  <div>
+                    <dt>Organization ID</dt>
+                    <dd>{selectedAuditLog.organization_id}</dd>
+                  </div>
+                  <div>
+                    <dt>Created at</dt>
+                    <dd>{formatDateTime(selectedAuditLog.created_at)}</dd>
+                  </div>
+                </dl>
 
-              <div className="panel-grid">
-                <SectionCard title="Before state" dense>
-                  <pre className="code-block">{formatJson(selectedAuditLog.before_state)}</pre>
+                <div className="panel-grid">
+                  <SectionCard title="Before state" dense>
+                    <pre className="code-block">
+                      {formatJson(selectedAuditLog.before_state)}
+                    </pre>
+                  </SectionCard>
+
+                  <SectionCard title="After state" dense>
+                    <pre className="code-block">
+                      {formatJson(selectedAuditLog.after_state)}
+                    </pre>
+                  </SectionCard>
+                </div>
+
+                <SectionCard title="Metadata" dense>
+                  <pre className="code-block">
+                    {formatJson(selectedAuditLog.metadata)}
+                  </pre>
                 </SectionCard>
-
-                <SectionCard title="After state" dense>
-                  <pre className="code-block">{formatJson(selectedAuditLog.after_state)}</pre>
-                </SectionCard>
-              </div>
-
-              <SectionCard title="Metadata" dense>
-                <pre className="code-block">{formatJson(selectedAuditLog.metadata)}</pre>
-              </SectionCard>
-            </>
-          ) : null}
-        </SectionCard>
+              </>
+            ) : null}
+          </SectionCard>
+        </dialog>
       </div>
-
-      {error ? <ErrorState message={error} /> : null}
-    </main>
+    </Finance>
   );
 }
 
@@ -501,13 +530,16 @@ function buildAuditQueryString(filters: AuditFilters, controls: AuditControls) {
   return params.toString();
 }
 
-function syncControls(current: AuditControls, response: AuditLogsResponse): AuditControls {
+function syncControls(
+  current: AuditControls,
+  response: AuditLogsResponse
+): AuditControls {
   return {
     ...current,
     sortBy: response.sorting.sort_by,
     sortDirection: response.sorting.sort_direction,
     page: response.pagination.page,
-    pageSize: response.pagination.page_size as PageSize
+    pageSize: response.pagination.page_size as PageSize,
   };
 }
 

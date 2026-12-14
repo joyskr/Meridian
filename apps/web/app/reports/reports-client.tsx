@@ -1,4 +1,6 @@
 'use client';
+import { Finance } from '../../components/Finance';
+import { ChartColumn, Download } from 'lucide-react';
 
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 import type {
@@ -12,7 +14,7 @@ import type {
   ReportBucket,
   ReportSortDirection,
   TrafficReportResponse,
-  TrafficReportSortBy
+  TrafficReportSortBy,
 } from '@meridian/contracts';
 import { apiFetch, getApiBaseUrl, getErrorMessage } from '../../lib/api';
 
@@ -72,25 +74,29 @@ type TableColumn<TSortBy extends string> = {
 
 const BUCKET_OPTIONS: ReportBucket[] = ['day', 'month'];
 const PAGE_SIZE_OPTIONS: PageSize[] = [2, 10, 25, 50];
-const TRAFFIC_DIMENSIONS: TrafficControls['dimension'][] = ['publisher', 'advertiser', 'offer'];
+const TRAFFIC_DIMENSIONS: TrafficControls['dimension'][] = [
+  'publisher',
+  'advertiser',
+  'offer',
+];
 const CONVERSION_DIMENSIONS: ConversionControls['dimension'][] = [
   'publisher',
   'advertiser',
   'offer',
-  'event_type'
+  'event_type',
 ];
 const FINANCIAL_DIMENSIONS: FinancialControls['dimension'][] = [
   'publisher',
   'advertiser',
   'offer',
-  'event_type'
+  'event_type',
 ];
 const BATCH_DIMENSIONS: BatchControls['dimension'][] = ['batch'];
 const TRAFFIC_COLUMNS: TableColumn<TrafficReportSortBy>[] = [
   { key: 'bucket_start', label: 'Bucket' },
   { key: 'dimension_name', label: 'Dimension' },
   { key: 'click_count', label: 'Clicks' },
-  { key: 'unique_click_count', label: 'Unique clicks' }
+  { key: 'unique_click_count', label: 'Unique clicks' },
 ];
 const CONVERSION_COLUMNS: TableColumn<ConversionReportSortBy>[] = [
   { key: 'bucket_start', label: 'Bucket' },
@@ -99,18 +105,27 @@ const CONVERSION_COLUMNS: TableColumn<ConversionReportSortBy>[] = [
   { key: 'received_conversion_count', label: 'Received' },
   { key: 'finalized_conversion_count', label: 'Finalized' },
   { key: 'rejected_conversion_count', label: 'Rejected' },
-  { key: 'event_conversion_rate', label: 'Event conversion rate' }
+  { key: 'event_conversion_rate', label: 'Event conversion rate' },
 ];
 const FINANCIAL_COLUMNS: TableColumn<FinancialReportSortBy>[] = [
   { key: 'bucket_start', label: 'Bucket' },
   { key: 'dimension_name', label: 'Dimension' },
   { key: 'advertiser_payout_total', label: 'Advertiser payout' },
-  { key: 'original_publisher_payout_total', label: 'Original publisher payout' },
+  {
+    key: 'original_publisher_payout_total',
+    label: 'Original publisher payout',
+  },
   { key: 'positive_adjustment_total', label: 'Positive adjustments' },
   { key: 'negative_adjustment_total', label: 'Negative adjustments' },
-  { key: 'effective_publisher_payout_total', label: 'Effective publisher payout' },
+  {
+    key: 'effective_publisher_payout_total',
+    label: 'Effective publisher payout',
+  },
   { key: 'earnings_per_click', label: 'Earnings per click' },
-  { key: 'effective_earnings_per_click', label: 'Effective earnings per click' }
+  {
+    key: 'effective_earnings_per_click',
+    label: 'Effective earnings per click',
+  },
 ];
 const BATCH_COLUMNS: TableColumn<PayoutBatchReportSortBy>[] = [
   { key: 'batch_id', label: 'Batch' },
@@ -120,12 +135,12 @@ const BATCH_COLUMNS: TableColumn<PayoutBatchReportSortBy>[] = [
   { key: 'reconciled_at', label: 'Reconciled' },
   { key: 'approved_batch_count', label: 'Approved count' },
   { key: 'exported_batch_count', label: 'Exported count' },
-  { key: 'reconciled_batch_count', label: 'Reconciled count' }
+  { key: 'reconciled_batch_count', label: 'Reconciled count' },
 ];
 
 const DEFAULT_GLOBAL_FILTERS: GlobalFilters = {
   startDate: '',
-  endDate: ''
+  endDate: '',
 };
 
 const DEFAULT_TRAFFIC_CONTROLS: TrafficControls = {
@@ -134,7 +149,7 @@ const DEFAULT_TRAFFIC_CONTROLS: TrafficControls = {
   sortBy: 'bucket_start',
   sortDirection: 'asc',
   page: 1,
-  pageSize: 10
+  pageSize: 10,
 };
 
 const DEFAULT_CONVERSION_CONTROLS: ConversionControls = {
@@ -143,7 +158,7 @@ const DEFAULT_CONVERSION_CONTROLS: ConversionControls = {
   sortBy: 'bucket_start',
   sortDirection: 'asc',
   page: 1,
-  pageSize: 10
+  pageSize: 10,
 };
 
 const DEFAULT_FINANCIAL_CONTROLS: FinancialControls = {
@@ -152,7 +167,7 @@ const DEFAULT_FINANCIAL_CONTROLS: FinancialControls = {
   sortBy: 'bucket_start',
   sortDirection: 'asc',
   page: 1,
-  pageSize: 10
+  pageSize: 10,
 };
 
 const DEFAULT_BATCH_CONTROLS: BatchControls = {
@@ -161,23 +176,33 @@ const DEFAULT_BATCH_CONTROLS: BatchControls = {
   sortBy: 'approved_at',
   sortDirection: 'asc',
   page: 1,
-  pageSize: 10
+  pageSize: 10,
 };
 
 export function ReportsClient() {
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [currentOrganization, setCurrentOrganization] = useState<CurrentOrganizationResponse | null>(null);
+  const [currentOrganization, setCurrentOrganization] =
+    useState<CurrentOrganizationResponse | null>(null);
   const [filters, setFilters] = useState<GlobalFilters>(DEFAULT_GLOBAL_FILTERS);
-  const [trafficControls, setTrafficControls] = useState<TrafficControls>(DEFAULT_TRAFFIC_CONTROLS);
+  const [trafficControls, setTrafficControls] = useState<TrafficControls>(
+    DEFAULT_TRAFFIC_CONTROLS
+  );
   const [conversionControls, setConversionControls] =
     useState<ConversionControls>(DEFAULT_CONVERSION_CONTROLS);
-  const [financialControls, setFinancialControls] =
-    useState<FinancialControls>(DEFAULT_FINANCIAL_CONTROLS);
-  const [batchControls, setBatchControls] = useState<BatchControls>(DEFAULT_BATCH_CONTROLS);
-  const [trafficReport, setTrafficReport] = useState<TrafficReportResponse | null>(null);
-  const [conversionReport, setConversionReport] = useState<ConversionReportResponse | null>(null);
-  const [financialReport, setFinancialReport] = useState<FinancialReportResponse | null>(null);
-  const [payoutBatchReport, setPayoutBatchReport] = useState<PayoutBatchReportResponse | null>(null);
+  const [financialControls, setFinancialControls] = useState<FinancialControls>(
+    DEFAULT_FINANCIAL_CONTROLS
+  );
+  const [batchControls, setBatchControls] = useState<BatchControls>(
+    DEFAULT_BATCH_CONTROLS
+  );
+  const [trafficReport, setTrafficReport] =
+    useState<TrafficReportResponse | null>(null);
+  const [conversionReport, setConversionReport] =
+    useState<ConversionReportResponse | null>(null);
+  const [financialReport, setFinancialReport] =
+    useState<FinancialReportResponse | null>(null);
+  const [payoutBatchReport, setPayoutBatchReport] =
+    useState<PayoutBatchReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,7 +218,7 @@ export function ReportsClient() {
     try {
       const [sessionResponse, currentResponse] = await Promise.all([
         apiFetch<SessionResponse>('/auth/session'),
-        apiFetch<CurrentOrganizationResponse>('/organizations/current')
+        apiFetch<CurrentOrganizationResponse>('/organizations/current'),
       ]);
 
       setSessionEmail(sessionResponse.user.email);
@@ -232,17 +257,22 @@ export function ReportsClient() {
     setError(null);
 
     try {
-      const [traffic, conversions, financial, payoutBatches] = await Promise.all([
-        fetchTrafficReport(nextTrafficControls, nextFilters),
-        fetchConversionReport(nextConversionControls, nextFilters),
-        fetchFinancialReport(nextFinancialControls, nextFilters),
-        fetchPayoutBatchReport(nextBatchControls, nextFilters)
-      ]);
+      const [traffic, conversions, financial, payoutBatches] =
+        await Promise.all([
+          fetchTrafficReport(nextTrafficControls, nextFilters),
+          fetchConversionReport(nextConversionControls, nextFilters),
+          fetchFinancialReport(nextFinancialControls, nextFilters),
+          fetchPayoutBatchReport(nextBatchControls, nextFilters),
+        ]);
 
       setFilters(nextFilters);
       setTrafficControls(syncTrafficControls(nextTrafficControls, traffic));
-      setConversionControls(syncConversionControls(nextConversionControls, conversions));
-      setFinancialControls(syncFinancialControls(nextFinancialControls, financial));
+      setConversionControls(
+        syncConversionControls(nextConversionControls, conversions)
+      );
+      setFinancialControls(
+        syncFinancialControls(nextFinancialControls, financial)
+      );
       setBatchControls(syncBatchControls(nextBatchControls, payoutBatches));
       setTrafficReport(traffic);
       setConversionReport(conversions);
@@ -315,7 +345,10 @@ export function ReportsClient() {
     }
   }
 
-  async function fetchTrafficReport(nextControls: TrafficControls, activeFilters: GlobalFilters) {
+  async function fetchTrafficReport(
+    nextControls: TrafficControls,
+    activeFilters: GlobalFilters
+  ) {
     return apiFetch<TrafficReportResponse>(
       `/reports/traffic?${buildReportQueryString({
         startDate: activeFilters.startDate,
@@ -325,7 +358,7 @@ export function ReportsClient() {
         sortBy: nextControls.sortBy,
         sortDirection: nextControls.sortDirection,
         page: nextControls.page,
-        pageSize: nextControls.pageSize
+        pageSize: nextControls.pageSize,
       })}`
     );
   }
@@ -343,7 +376,7 @@ export function ReportsClient() {
         sortBy: nextControls.sortBy,
         sortDirection: nextControls.sortDirection,
         page: nextControls.page,
-        pageSize: nextControls.pageSize
+        pageSize: nextControls.pageSize,
       })}`
     );
   }
@@ -361,7 +394,7 @@ export function ReportsClient() {
         sortBy: nextControls.sortBy,
         sortDirection: nextControls.sortDirection,
         page: nextControls.page,
-        pageSize: nextControls.pageSize
+        pageSize: nextControls.pageSize,
       })}`
     );
   }
@@ -379,7 +412,7 @@ export function ReportsClient() {
         sortBy: nextControls.sortBy,
         sortDirection: nextControls.sortDirection,
         page: nextControls.page,
-        pageSize: nextControls.pageSize
+        pageSize: nextControls.pageSize,
       })}`
     );
   }
@@ -390,7 +423,7 @@ export function ReportsClient() {
 
     try {
       const response = await fetch(`${getApiBaseUrl()}${path}`, {
-        credentials: 'include'
+        credentials: 'include',
       });
 
       if (!response.ok) {
@@ -411,456 +444,468 @@ export function ReportsClient() {
     }
   }
 
-  const currentRole = currentOrganization?.membership?.role ?? null;
+  const [activeReport, setActiveReport] = useState('Traffic');
 
   return (
-    <main className="page-shell">
-      <section className="hero">
-        <div className="hero__content">
-          <p className="hero__eyebrow">Phase 8.2</p>
-          <h1 className="hero__title">Reporting tables.</h1>
-          <p className="hero__copy">
-            Reporting stays read-only. Filter, sort, paginate, and download the existing report
-            projections without introducing export jobs, queues, or new reporting entities.
-          </p>
-
-          <div className="panel-grid">
-            <article className="panel">
-              <h2>Session</h2>
-              {loading ? <p>Loading session...</p> : <p>{sessionEmail ?? 'No authenticated API session.'}</p>}
-              <p className="panel__muted">Current role: {currentRole ?? 'No active organization'}</p>
-            </article>
-
-            <article className="panel">
-              <h2>Current Organization</h2>
-              {loading ? <p>Loading organization...</p> : null}
-              {!loading && currentOrganization?.organization ? (
-                <>
-                  <p>{currentOrganization.organization.name}</p>
-                  <p className="panel__muted">Reports remain available to owner, admin, manager, and analyst.</p>
-                </>
-              ) : null}
-            </article>
+    <Finance
+      icon={ChartColumn}
+      title="Performance reports"
+      description="Compare results by date and dimension, or export a CSV."
+      error={error}
+      needsOrg={
+        !loading && !!sessionEmail && !currentOrganization?.organization
+      }
+    >
+      {' '}
+      <article className="panel dateRange">
+        <div className="form-actions">
+          <h2>Report filters</h2>
+          <div className="report-filter-actions">
+            <button
+              className="button"
+              type="button"
+              disabled={
+                loading || submitting || !currentOrganization?.organization
+              }
+              onClick={() =>
+                void reloadAllReports(
+                  filters,
+                  { ...trafficControls, page: 1 },
+                  { ...conversionControls, page: 1 },
+                  { ...financialControls, page: 1 },
+                  { ...batchControls, page: 1 }
+                )
+              }
+            >
+              Apply filters
+            </button>
+            <button
+              className="button"
+              type="button"
+              disabled={loading || submitting}
+              onClick={() =>
+                void reloadAllReports(
+                  DEFAULT_GLOBAL_FILTERS,
+                  { ...trafficControls, page: 1 },
+                  { ...conversionControls, page: 1 },
+                  { ...financialControls, page: 1 },
+                  { ...batchControls, page: 1 }
+                )
+              }
+            >
+              Reset filters
+            </button>
           </div>
-
-          <article className="panel">
-            <div className="form-actions">
-              <h2>Report filters</h2>
-              <div className="report-filter-actions">
-                <button
-                  className="button"
-                  type="button"
-                  disabled={loading || submitting || !currentOrganization?.organization}
-                  onClick={() =>
-                    void reloadAllReports(
-                      filters,
-                      { ...trafficControls, page: 1 },
-                      { ...conversionControls, page: 1 },
-                      { ...financialControls, page: 1 },
-                      { ...batchControls, page: 1 }
-                    )
-                  }
-                >
-                  Apply filters
-                </button>
-                <button
-                  className="button"
-                  type="button"
-                  disabled={loading || submitting}
-                  onClick={() =>
-                    void reloadAllReports(
-                      DEFAULT_GLOBAL_FILTERS,
-                      { ...trafficControls, page: 1 },
-                      { ...conversionControls, page: 1 },
-                      { ...financialControls, page: 1 },
-                      { ...batchControls, page: 1 }
-                    )
-                  }
-                >
-                  Reset filters
-                </button>
-              </div>
-            </div>
-
-            <div className="report-filter-grid">
-              <label className="form-field">
-                <span>Start date</span>
-                <input
-                  className="text-input"
-                  type="date"
-                  value={filters.startDate}
-                  disabled={loading || submitting}
-                  onChange={(event) =>
-                    setFilters((current) => ({
-                      ...current,
-                      startDate: event.target.value
-                    }))
-                  }
-                />
-              </label>
-
-              <label className="form-field">
-                <span>End date</span>
-                <input
-                  className="text-input"
-                  type="date"
-                  value={filters.endDate}
-                  disabled={loading || submitting}
-                  onChange={(event) =>
-                    setFilters((current) => ({
-                      ...current,
-                      endDate: event.target.value
-                    }))
-                  }
-                />
-              </label>
-            </div>
-          </article>
-
-          <ReportPanel
-            title="Traffic report"
-            bucket={trafficControls.bucket}
-            dimension={trafficControls.dimension}
-            bucketOptions={BUCKET_OPTIONS}
-            dimensionOptions={TRAFFIC_DIMENSIONS}
-            pageSize={trafficControls.pageSize}
-            pagination={trafficReport?.report.pagination}
-            loading={loading}
-            submitting={submitting}
-            onBucketChange={(nextBucket) =>
-              void reloadTraffic({
-                ...trafficControls,
-                bucket: nextBucket,
-                page: 1
-              })
-            }
-            onDimensionChange={(nextDimension) =>
-              void reloadTraffic({
-                ...trafficControls,
-                dimension: nextDimension,
-                page: 1
-              })
-            }
-            onPageSizeChange={(nextPageSize) =>
-              void reloadTraffic({
-                ...trafficControls,
-                pageSize: nextPageSize,
-                page: 1
-              })
-            }
-            onPreviousPage={() =>
-              void reloadTraffic({
-                ...trafficControls,
-                page: Math.max(1, trafficControls.page - 1)
-              })
-            }
-            onNextPage={() =>
-              void reloadTraffic({
-                ...trafficControls,
-                page: trafficControls.page + 1
-              })
-            }
-            onDownloadCsv={() =>
-              void downloadCsv(
-                `/reports/traffic?${buildReportQueryString({
-                  startDate: filters.startDate,
-                  endDate: filters.endDate,
-                  bucket: trafficControls.bucket,
-                  dimension: trafficControls.dimension,
-                  sortBy: trafficControls.sortBy,
-                  sortDirection: trafficControls.sortDirection,
-                  format: 'csv'
-                })}`,
-                'traffic-report.csv'
-              )
-            }
-            table={
-              <SortableTable
-                columns={TRAFFIC_COLUMNS}
-                sortBy={trafficControls.sortBy}
-                sortDirection={trafficControls.sortDirection}
-                rows={(trafficReport?.report.rows ?? []).map((row) => ({
-                  bucket_start: formatBucket(row.bucket_start),
-                  dimension_name: formatDimension(row.dimension_name),
-                  click_count: String(row.click_count),
-                  unique_click_count: String(row.unique_click_count)
-                }))}
-                onSort={(nextSortBy) =>
-                  void reloadTraffic({
-                    ...trafficControls,
-                    sortBy: nextSortBy,
-                    sortDirection:
-                      trafficControls.sortBy === nextSortBy && trafficControls.sortDirection === 'asc'
-                        ? 'desc'
-                        : 'asc',
-                    page: 1
-                  })
-                }
-              />
-            }
-          />
-
-          <ReportPanel
-            title="Conversion report"
-            bucket={conversionControls.bucket}
-            dimension={conversionControls.dimension}
-            bucketOptions={BUCKET_OPTIONS}
-            dimensionOptions={CONVERSION_DIMENSIONS}
-            pageSize={conversionControls.pageSize}
-            pagination={conversionReport?.report.pagination}
-            loading={loading}
-            submitting={submitting}
-            onBucketChange={(nextBucket) =>
-              void reloadConversions({
-                ...conversionControls,
-                bucket: nextBucket,
-                page: 1
-              })
-            }
-            onDimensionChange={(nextDimension) =>
-              void reloadConversions({
-                ...conversionControls,
-                dimension: nextDimension,
-                page: 1
-              })
-            }
-            onPageSizeChange={(nextPageSize) =>
-              void reloadConversions({
-                ...conversionControls,
-                pageSize: nextPageSize,
-                page: 1
-              })
-            }
-            onPreviousPage={() =>
-              void reloadConversions({
-                ...conversionControls,
-                page: Math.max(1, conversionControls.page - 1)
-              })
-            }
-            onNextPage={() =>
-              void reloadConversions({
-                ...conversionControls,
-                page: conversionControls.page + 1
-              })
-            }
-            onDownloadCsv={() =>
-              void downloadCsv(
-                `/reports/conversions?${buildReportQueryString({
-                  startDate: filters.startDate,
-                  endDate: filters.endDate,
-                  bucket: conversionControls.bucket,
-                  dimension: conversionControls.dimension,
-                  sortBy: conversionControls.sortBy,
-                  sortDirection: conversionControls.sortDirection,
-                  format: 'csv'
-                })}`,
-                'conversion-report.csv'
-              )
-            }
-            table={
-              <SortableTable
-                columns={CONVERSION_COLUMNS}
-                sortBy={conversionControls.sortBy}
-                sortDirection={conversionControls.sortDirection}
-                rows={(conversionReport?.report.rows ?? []).map((row) => ({
-                  bucket_start: formatBucket(row.bucket_start),
-                  dimension_name: formatDimension(row.dimension_name),
-                  click_count: String(row.click_count),
-                  received_conversion_count: String(row.received_conversion_count),
-                  finalized_conversion_count: String(row.finalized_conversion_count),
-                  rejected_conversion_count: String(row.rejected_conversion_count),
-                  event_conversion_rate: row.event_conversion_rate
-                }))}
-                onSort={(nextSortBy) =>
-                  void reloadConversions({
-                    ...conversionControls,
-                    sortBy: nextSortBy,
-                    sortDirection:
-                      conversionControls.sortBy === nextSortBy &&
-                      conversionControls.sortDirection === 'asc'
-                        ? 'desc'
-                        : 'asc',
-                    page: 1
-                  })
-                }
-              />
-            }
-          />
-
-          <ReportPanel
-            title="Financial report"
-            bucket={financialControls.bucket}
-            dimension={financialControls.dimension}
-            bucketOptions={BUCKET_OPTIONS}
-            dimensionOptions={FINANCIAL_DIMENSIONS}
-            pageSize={financialControls.pageSize}
-            pagination={financialReport?.report.pagination}
-            loading={loading}
-            submitting={submitting}
-            onBucketChange={(nextBucket) =>
-              void reloadFinancial({
-                ...financialControls,
-                bucket: nextBucket,
-                page: 1
-              })
-            }
-            onDimensionChange={(nextDimension) =>
-              void reloadFinancial({
-                ...financialControls,
-                dimension: nextDimension,
-                page: 1
-              })
-            }
-            onPageSizeChange={(nextPageSize) =>
-              void reloadFinancial({
-                ...financialControls,
-                pageSize: nextPageSize,
-                page: 1
-              })
-            }
-            onPreviousPage={() =>
-              void reloadFinancial({
-                ...financialControls,
-                page: Math.max(1, financialControls.page - 1)
-              })
-            }
-            onNextPage={() =>
-              void reloadFinancial({
-                ...financialControls,
-                page: financialControls.page + 1
-              })
-            }
-            onDownloadCsv={() =>
-              void downloadCsv(
-                `/reports/financial?${buildReportQueryString({
-                  startDate: filters.startDate,
-                  endDate: filters.endDate,
-                  bucket: financialControls.bucket,
-                  dimension: financialControls.dimension,
-                  sortBy: financialControls.sortBy,
-                  sortDirection: financialControls.sortDirection,
-                  format: 'csv'
-                })}`,
-                'financial-report.csv'
-              )
-            }
-            table={
-              <SortableTable
-                columns={FINANCIAL_COLUMNS}
-                sortBy={financialControls.sortBy}
-                sortDirection={financialControls.sortDirection}
-                rows={(financialReport?.report.rows ?? []).map((row) => ({
-                  bucket_start: formatBucket(row.bucket_start),
-                  dimension_name: formatDimension(row.dimension_name),
-                  advertiser_payout_total: row.advertiser_payout_total,
-                  original_publisher_payout_total: row.original_publisher_payout_total,
-                  positive_adjustment_total: row.positive_adjustment_total,
-                  negative_adjustment_total: row.negative_adjustment_total,
-                  effective_publisher_payout_total: row.effective_publisher_payout_total,
-                  earnings_per_click: row.earnings_per_click,
-                  effective_earnings_per_click: row.effective_earnings_per_click
-                }))}
-                onSort={(nextSortBy) =>
-                  void reloadFinancial({
-                    ...financialControls,
-                    sortBy: nextSortBy,
-                    sortDirection:
-                      financialControls.sortBy === nextSortBy &&
-                      financialControls.sortDirection === 'asc'
-                        ? 'desc'
-                        : 'asc',
-                    page: 1
-                  })
-                }
-              />
-            }
-          />
-
-          <ReportPanel
-            title="Payout batch report"
-            bucket={batchControls.bucket}
-            dimension={batchControls.dimension}
-            bucketOptions={BUCKET_OPTIONS}
-            dimensionOptions={BATCH_DIMENSIONS}
-            pageSize={batchControls.pageSize}
-            pagination={payoutBatchReport?.report.pagination}
-            loading={loading}
-            submitting={submitting}
-            onBucketChange={(nextBucket) =>
-              void reloadPayoutBatches({
-                ...batchControls,
-                bucket: nextBucket,
-                page: 1
-              })
-            }
-            onDimensionChange={() => void reloadPayoutBatches(batchControls)}
-            onPageSizeChange={(nextPageSize) =>
-              void reloadPayoutBatches({
-                ...batchControls,
-                pageSize: nextPageSize,
-                page: 1
-              })
-            }
-            onPreviousPage={() =>
-              void reloadPayoutBatches({
-                ...batchControls,
-                page: Math.max(1, batchControls.page - 1)
-              })
-            }
-            onNextPage={() =>
-              void reloadPayoutBatches({
-                ...batchControls,
-                page: batchControls.page + 1
-              })
-            }
-            onDownloadCsv={() =>
-              void downloadCsv(
-                `/reports/payout-batches?${buildReportQueryString({
-                  startDate: filters.startDate,
-                  endDate: filters.endDate,
-                  bucket: batchControls.bucket,
-                  dimension: batchControls.dimension,
-                  sortBy: batchControls.sortBy,
-                  sortDirection: batchControls.sortDirection,
-                  format: 'csv'
-                })}`,
-                'payout-batch-report.csv'
-              )
-            }
-            table={
-              <SortableTable
-                columns={BATCH_COLUMNS}
-                sortBy={batchControls.sortBy}
-                sortDirection={batchControls.sortDirection}
-                rows={(payoutBatchReport?.report.rows ?? []).map((row) => ({
-                  batch_id: row.batch_id ?? 'n/a',
-                  batch_status: row.batch_status ?? 'n/a',
-                  approved_at: row.approved_at ? formatBucket(row.approved_at) : 'n/a',
-                  exported_at: row.exported_at ? formatBucket(row.exported_at) : 'n/a',
-                  reconciled_at: row.reconciled_at ? formatBucket(row.reconciled_at) : 'n/a',
-                  approved_batch_count: String(row.approved_batch_count),
-                  exported_batch_count: String(row.exported_batch_count),
-                  reconciled_batch_count: String(row.reconciled_batch_count)
-                }))}
-                onSort={(nextSortBy) =>
-                  void reloadPayoutBatches({
-                    ...batchControls,
-                    sortBy: nextSortBy,
-                    sortDirection:
-                      batchControls.sortBy === nextSortBy && batchControls.sortDirection === 'asc'
-                        ? 'desc'
-                        : 'asc',
-                    page: 1
-                  })
-                }
-              />
-            }
-          />
-
-          {error ? <p className="error-banner">{error}</p> : null}
         </div>
-      </section>
-    </main>
+
+        <div className="report-filter-grid">
+          <label className="form-field">
+            <span>Start date</span>
+            <input
+              className="text-input"
+              type="date"
+              value={filters.startDate}
+              disabled={loading || submitting}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  startDate: event.target.value,
+                }))
+              }
+            />
+          </label>
+
+          <label className="form-field">
+            <span>End date</span>
+            <input
+              className="text-input"
+              type="date"
+              value={filters.endDate}
+              disabled={loading || submitting}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  endDate: event.target.value,
+                }))
+              }
+            />
+          </label>
+        </div>
+      </article>
+      <div className="reportPicker" role="group" aria-label="Report type">
+        {['Traffic', 'Conversions', 'Financial', 'Payout batches'].map(
+          (name) => (
+            <button
+              key={name}
+              aria-pressed={name === activeReport}
+              onClick={() => setActiveReport(name)}
+            >
+              {name}
+            </button>
+          )
+        )}
+      </div>
+      {activeReport === 'Traffic' && (
+        <ReportPanel
+          title="Traffic report"
+          bucket={trafficControls.bucket}
+          dimension={trafficControls.dimension}
+          bucketOptions={BUCKET_OPTIONS}
+          dimensionOptions={TRAFFIC_DIMENSIONS}
+          pageSize={trafficControls.pageSize}
+          pagination={trafficReport?.report.pagination}
+          loading={loading}
+          submitting={submitting}
+          onBucketChange={(nextBucket) =>
+            void reloadTraffic({
+              ...trafficControls,
+              bucket: nextBucket,
+              page: 1,
+            })
+          }
+          onDimensionChange={(nextDimension) =>
+            void reloadTraffic({
+              ...trafficControls,
+              dimension: nextDimension,
+              page: 1,
+            })
+          }
+          onPageSizeChange={(nextPageSize) =>
+            void reloadTraffic({
+              ...trafficControls,
+              pageSize: nextPageSize,
+              page: 1,
+            })
+          }
+          onPreviousPage={() =>
+            void reloadTraffic({
+              ...trafficControls,
+              page: Math.max(1, trafficControls.page - 1),
+            })
+          }
+          onNextPage={() =>
+            void reloadTraffic({
+              ...trafficControls,
+              page: trafficControls.page + 1,
+            })
+          }
+          onDownloadCsv={() =>
+            void downloadCsv(
+              `/reports/traffic?${buildReportQueryString({
+                startDate: filters.startDate,
+                endDate: filters.endDate,
+                bucket: trafficControls.bucket,
+                dimension: trafficControls.dimension,
+                sortBy: trafficControls.sortBy,
+                sortDirection: trafficControls.sortDirection,
+                format: 'csv',
+              })}`,
+              'traffic-report.csv'
+            )
+          }
+          table={
+            <SortableTable
+              columns={TRAFFIC_COLUMNS}
+              sortBy={trafficControls.sortBy}
+              sortDirection={trafficControls.sortDirection}
+              rows={(trafficReport?.report.rows ?? []).map((row) => ({
+                bucket_start: formatBucket(row.bucket_start),
+                dimension_name: formatDimension(row.dimension_name),
+                click_count: String(row.click_count),
+                unique_click_count: String(row.unique_click_count),
+              }))}
+              onSort={(nextSortBy) =>
+                void reloadTraffic({
+                  ...trafficControls,
+                  sortBy: nextSortBy,
+                  sortDirection:
+                    trafficControls.sortBy === nextSortBy &&
+                    trafficControls.sortDirection === 'asc'
+                      ? 'desc'
+                      : 'asc',
+                  page: 1,
+                })
+              }
+            />
+          }
+        />
+      )}
+      {activeReport === 'Conversions' && (
+        <ReportPanel
+          title="Conversion report"
+          bucket={conversionControls.bucket}
+          dimension={conversionControls.dimension}
+          bucketOptions={BUCKET_OPTIONS}
+          dimensionOptions={CONVERSION_DIMENSIONS}
+          pageSize={conversionControls.pageSize}
+          pagination={conversionReport?.report.pagination}
+          loading={loading}
+          submitting={submitting}
+          onBucketChange={(nextBucket) =>
+            void reloadConversions({
+              ...conversionControls,
+              bucket: nextBucket,
+              page: 1,
+            })
+          }
+          onDimensionChange={(nextDimension) =>
+            void reloadConversions({
+              ...conversionControls,
+              dimension: nextDimension,
+              page: 1,
+            })
+          }
+          onPageSizeChange={(nextPageSize) =>
+            void reloadConversions({
+              ...conversionControls,
+              pageSize: nextPageSize,
+              page: 1,
+            })
+          }
+          onPreviousPage={() =>
+            void reloadConversions({
+              ...conversionControls,
+              page: Math.max(1, conversionControls.page - 1),
+            })
+          }
+          onNextPage={() =>
+            void reloadConversions({
+              ...conversionControls,
+              page: conversionControls.page + 1,
+            })
+          }
+          onDownloadCsv={() =>
+            void downloadCsv(
+              `/reports/conversions?${buildReportQueryString({
+                startDate: filters.startDate,
+                endDate: filters.endDate,
+                bucket: conversionControls.bucket,
+                dimension: conversionControls.dimension,
+                sortBy: conversionControls.sortBy,
+                sortDirection: conversionControls.sortDirection,
+                format: 'csv',
+              })}`,
+              'conversion-report.csv'
+            )
+          }
+          table={
+            <SortableTable
+              columns={CONVERSION_COLUMNS}
+              sortBy={conversionControls.sortBy}
+              sortDirection={conversionControls.sortDirection}
+              rows={(conversionReport?.report.rows ?? []).map((row) => ({
+                bucket_start: formatBucket(row.bucket_start),
+                dimension_name: formatDimension(row.dimension_name),
+                click_count: String(row.click_count),
+                received_conversion_count: String(
+                  row.received_conversion_count
+                ),
+                finalized_conversion_count: String(
+                  row.finalized_conversion_count
+                ),
+                rejected_conversion_count: String(
+                  row.rejected_conversion_count
+                ),
+                event_conversion_rate: row.event_conversion_rate,
+              }))}
+              onSort={(nextSortBy) =>
+                void reloadConversions({
+                  ...conversionControls,
+                  sortBy: nextSortBy,
+                  sortDirection:
+                    conversionControls.sortBy === nextSortBy &&
+                    conversionControls.sortDirection === 'asc'
+                      ? 'desc'
+                      : 'asc',
+                  page: 1,
+                })
+              }
+            />
+          }
+        />
+      )}
+      {activeReport === 'Financial' && (
+        <ReportPanel
+          title="Financial report"
+          bucket={financialControls.bucket}
+          dimension={financialControls.dimension}
+          bucketOptions={BUCKET_OPTIONS}
+          dimensionOptions={FINANCIAL_DIMENSIONS}
+          pageSize={financialControls.pageSize}
+          pagination={financialReport?.report.pagination}
+          loading={loading}
+          submitting={submitting}
+          onBucketChange={(nextBucket) =>
+            void reloadFinancial({
+              ...financialControls,
+              bucket: nextBucket,
+              page: 1,
+            })
+          }
+          onDimensionChange={(nextDimension) =>
+            void reloadFinancial({
+              ...financialControls,
+              dimension: nextDimension,
+              page: 1,
+            })
+          }
+          onPageSizeChange={(nextPageSize) =>
+            void reloadFinancial({
+              ...financialControls,
+              pageSize: nextPageSize,
+              page: 1,
+            })
+          }
+          onPreviousPage={() =>
+            void reloadFinancial({
+              ...financialControls,
+              page: Math.max(1, financialControls.page - 1),
+            })
+          }
+          onNextPage={() =>
+            void reloadFinancial({
+              ...financialControls,
+              page: financialControls.page + 1,
+            })
+          }
+          onDownloadCsv={() =>
+            void downloadCsv(
+              `/reports/financial?${buildReportQueryString({
+                startDate: filters.startDate,
+                endDate: filters.endDate,
+                bucket: financialControls.bucket,
+                dimension: financialControls.dimension,
+                sortBy: financialControls.sortBy,
+                sortDirection: financialControls.sortDirection,
+                format: 'csv',
+              })}`,
+              'financial-report.csv'
+            )
+          }
+          table={
+            <SortableTable
+              columns={FINANCIAL_COLUMNS}
+              sortBy={financialControls.sortBy}
+              sortDirection={financialControls.sortDirection}
+              rows={(financialReport?.report.rows ?? []).map((row) => ({
+                bucket_start: formatBucket(row.bucket_start),
+                dimension_name: formatDimension(row.dimension_name),
+                advertiser_payout_total: row.advertiser_payout_total,
+                original_publisher_payout_total:
+                  row.original_publisher_payout_total,
+                positive_adjustment_total: row.positive_adjustment_total,
+                negative_adjustment_total: row.negative_adjustment_total,
+                effective_publisher_payout_total:
+                  row.effective_publisher_payout_total,
+                earnings_per_click: row.earnings_per_click,
+                effective_earnings_per_click: row.effective_earnings_per_click,
+              }))}
+              onSort={(nextSortBy) =>
+                void reloadFinancial({
+                  ...financialControls,
+                  sortBy: nextSortBy,
+                  sortDirection:
+                    financialControls.sortBy === nextSortBy &&
+                    financialControls.sortDirection === 'asc'
+                      ? 'desc'
+                      : 'asc',
+                  page: 1,
+                })
+              }
+            />
+          }
+        />
+      )}
+      {activeReport === 'Payout batches' && (
+        <ReportPanel
+          title="Payout batch report"
+          bucket={batchControls.bucket}
+          dimension={batchControls.dimension}
+          bucketOptions={BUCKET_OPTIONS}
+          dimensionOptions={BATCH_DIMENSIONS}
+          pageSize={batchControls.pageSize}
+          pagination={payoutBatchReport?.report.pagination}
+          loading={loading}
+          submitting={submitting}
+          onBucketChange={(nextBucket) =>
+            void reloadPayoutBatches({
+              ...batchControls,
+              bucket: nextBucket,
+              page: 1,
+            })
+          }
+          onDimensionChange={() => void reloadPayoutBatches(batchControls)}
+          onPageSizeChange={(nextPageSize) =>
+            void reloadPayoutBatches({
+              ...batchControls,
+              pageSize: nextPageSize,
+              page: 1,
+            })
+          }
+          onPreviousPage={() =>
+            void reloadPayoutBatches({
+              ...batchControls,
+              page: Math.max(1, batchControls.page - 1),
+            })
+          }
+          onNextPage={() =>
+            void reloadPayoutBatches({
+              ...batchControls,
+              page: batchControls.page + 1,
+            })
+          }
+          onDownloadCsv={() =>
+            void downloadCsv(
+              `/reports/payout-batches?${buildReportQueryString({
+                startDate: filters.startDate,
+                endDate: filters.endDate,
+                bucket: batchControls.bucket,
+                dimension: batchControls.dimension,
+                sortBy: batchControls.sortBy,
+                sortDirection: batchControls.sortDirection,
+                format: 'csv',
+              })}`,
+              'payout-batch-report.csv'
+            )
+          }
+          table={
+            <SortableTable
+              columns={BATCH_COLUMNS}
+              sortBy={batchControls.sortBy}
+              sortDirection={batchControls.sortDirection}
+              rows={(payoutBatchReport?.report.rows ?? []).map((row) => ({
+                batch_id: row.batch_id ?? 'n/a',
+                batch_status: row.batch_status ?? 'n/a',
+                approved_at: row.approved_at
+                  ? formatBucket(row.approved_at)
+                  : 'n/a',
+                exported_at: row.exported_at
+                  ? formatBucket(row.exported_at)
+                  : 'n/a',
+                reconciled_at: row.reconciled_at
+                  ? formatBucket(row.reconciled_at)
+                  : 'n/a',
+                approved_batch_count: String(row.approved_batch_count),
+                exported_batch_count: String(row.exported_batch_count),
+                reconciled_batch_count: String(row.reconciled_batch_count),
+              }))}
+              onSort={(nextSortBy) =>
+                void reloadPayoutBatches({
+                  ...batchControls,
+                  sortBy: nextSortBy,
+                  sortDirection:
+                    batchControls.sortBy === nextSortBy &&
+                    batchControls.sortDirection === 'asc'
+                      ? 'desc'
+                      : 'asc',
+                  page: 1,
+                })
+              }
+            />
+          }
+        />
+      )}
+    </Finance>
   );
 }
 
@@ -900,13 +945,13 @@ function ReportPanel<TDimension extends string>(props: {
             disabled={props.loading || props.submitting}
             onClick={props.onDownloadCsv}
           >
-            Download CSV
+            <Download size={16} /> Download CSV
           </button>
         </div>
 
         <div className="report-filter-grid">
           <label className="form-field">
-            <span>Bucket</span>
+            <span>Time interval</span>
             <select
               className="text-input"
               value={props.bucket}
@@ -924,7 +969,7 @@ function ReportPanel<TDimension extends string>(props: {
           </label>
 
           <label className="form-field">
-            <span>Dimension</span>
+            <span>Group by</span>
             <select
               className="text-input"
               value={props.dimension}
@@ -948,7 +993,9 @@ function ReportPanel<TDimension extends string>(props: {
               value={props.pageSize}
               disabled={props.loading || props.submitting}
               onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-                props.onPageSizeChange(Number.parseInt(event.target.value, 10) as PageSize)
+                props.onPageSizeChange(
+                  Number.parseInt(event.target.value, 10) as PageSize
+                )
               }
             >
               {PAGE_SIZE_OPTIONS.map((option) => (
@@ -965,14 +1012,19 @@ function ReportPanel<TDimension extends string>(props: {
         {props.pagination ? (
           <div className="report-pagination">
             <p className="panel__muted">
-              Page {props.pagination.page} of {props.pagination.total_pages}. Rows:{' '}
+              Page {props.pagination.page} of{' '}
+              {Math.max(1, props.pagination.total_pages)}. Rows:{' '}
               {props.pagination.total_rows}.
             </p>
             <div className="form-actions">
               <button
                 className="button"
                 type="button"
-                disabled={props.loading || props.submitting || props.pagination.page <= 1}
+                disabled={
+                  props.loading ||
+                  props.submitting ||
+                  props.pagination.page <= 1
+                }
                 onClick={props.onPreviousPage}
               >
                 Previous
@@ -1005,7 +1057,11 @@ function SortableTable<TSortBy extends string>(props: {
   onSort(sortBy: TSortBy): void;
 }) {
   if (props.rows.length === 0) {
-    return <p className="panel__muted">No report rows are available for the current selection.</p>;
+    return (
+      <p className="panel__muted">
+        No report rows are available for the current selection.
+      </p>
+    );
   }
 
   return (
@@ -1088,13 +1144,16 @@ function buildReportQueryString(config: {
   return params.toString();
 }
 
-function syncTrafficControls(nextControls: TrafficControls, report: TrafficReportResponse): TrafficControls {
+function syncTrafficControls(
+  nextControls: TrafficControls,
+  report: TrafficReportResponse
+): TrafficControls {
   return {
     ...nextControls,
     page: report.report.pagination.page,
     pageSize: report.report.pagination.page_size as PageSize,
     sortBy: report.report.sorting.sort_by,
-    sortDirection: report.report.sorting.sort_direction
+    sortDirection: report.report.sorting.sort_direction,
   };
 }
 
@@ -1107,7 +1166,7 @@ function syncConversionControls(
     page: report.report.pagination.page,
     pageSize: report.report.pagination.page_size as PageSize,
     sortBy: report.report.sorting.sort_by,
-    sortDirection: report.report.sorting.sort_direction
+    sortDirection: report.report.sorting.sort_direction,
   };
 }
 
@@ -1120,7 +1179,7 @@ function syncFinancialControls(
     page: report.report.pagination.page,
     pageSize: report.report.pagination.page_size as PageSize,
     sortBy: report.report.sorting.sort_by,
-    sortDirection: report.report.sorting.sort_direction
+    sortDirection: report.report.sorting.sort_direction,
   };
 }
 
@@ -1133,7 +1192,7 @@ function syncBatchControls(
     page: report.report.pagination.page,
     pageSize: report.report.pagination.page_size as PageSize,
     sortBy: report.report.sorting.sort_by,
-    sortDirection: report.report.sorting.sort_direction
+    sortDirection: report.report.sorting.sort_direction,
   };
 }
 

@@ -490,6 +490,7 @@
 - The workspace Dashboard lives at `/dashboard`. Login routes by the server-provided `user.platform_admin` flag. Agency users select their organization through onboarding.
 - Dashboard totals use UTC days from the traffic and conversion reports. The conversion rate divides finalized events by clicks over the selected period.
 - Workspace directories filter loaded records by text and open details and forms in side panels. Status filtering and permissions remain API-driven. Onboarding updates the active organization in the shared header.
+- Finance pages share responsive panels. Reports retain separate grouping and pagination per report, audit details open in a dialog, and Internal uses platform directory counts and lookups.
 - The API now falls back to Railway's injected `PORT` so production health checks can bind correctly
 - Phase 7.2 payout adjustment architecture has been reviewed and frozen as append-only payout correction records
 - Waiting for review before Phase 11.2 implementation

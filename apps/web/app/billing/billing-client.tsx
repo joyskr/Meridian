@@ -1,4 +1,6 @@
 'use client';
+import { Finance } from '../../components/Finance';
+import { CreditCard } from 'lucide-react';
 
 import { useEffect, useState } from 'react';
 import type {
@@ -6,12 +8,12 @@ import type {
   BillingPlansResponse,
   BillingSubscriptionResponse,
   BillingUsageResponse,
-  CurrentOrganizationResponse
+  CurrentOrganizationResponse,
 } from '@meridian/contracts';
 import { EmptyState } from '../../components/EmptyState';
-import { ErrorState } from '../../components/ErrorState';
+
 import { LoadingState } from '../../components/LoadingState';
-import { PageHeader } from '../../components/PageHeader';
+
 import { SectionCard } from '../../components/SectionCard';
 import { StatusBadge } from '../../components/StatusBadge';
 import { apiFetch, getErrorMessage } from '../../lib/api';
@@ -24,10 +26,13 @@ type SessionResponse = {
 
 export function BillingClient() {
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [currentOrganization, setCurrentOrganization] = useState<CurrentOrganizationResponse | null>(null);
-  const [subscription, setSubscription] = useState<BillingSubscriptionResponse | null>(null);
+  const [currentOrganization, setCurrentOrganization] =
+    useState<CurrentOrganizationResponse | null>(null);
+  const [subscription, setSubscription] =
+    useState<BillingSubscriptionResponse | null>(null);
   const [plans, setPlans] = useState<BillingPlansResponse | null>(null);
-  const [entitlements, setEntitlements] = useState<BillingEntitlementsResponse | null>(null);
+  const [entitlements, setEntitlements] =
+    useState<BillingEntitlementsResponse | null>(null);
   const [usage, setUsage] = useState<BillingUsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +48,7 @@ export function BillingClient() {
     try {
       const [sessionResponse, currentResponse] = await Promise.all([
         apiFetch<SessionResponse>('/auth/session'),
-        apiFetch<CurrentOrganizationResponse>('/organizations/current')
+        apiFetch<CurrentOrganizationResponse>('/organizations/current'),
       ]);
 
       setSessionEmail(sessionResponse.user.email);
@@ -57,13 +62,17 @@ export function BillingClient() {
         return;
       }
 
-      const [subscriptionResponse, plansResponse, entitlementsResponse, usageResponse] =
-        await Promise.all([
-          apiFetch<BillingSubscriptionResponse>('/billing/subscription'),
-          apiFetch<BillingPlansResponse>('/billing/plans'),
-          apiFetch<BillingEntitlementsResponse>('/billing/entitlements'),
-          apiFetch<BillingUsageResponse>('/billing/usage')
-        ]);
+      const [
+        subscriptionResponse,
+        plansResponse,
+        entitlementsResponse,
+        usageResponse,
+      ] = await Promise.all([
+        apiFetch<BillingSubscriptionResponse>('/billing/subscription'),
+        apiFetch<BillingPlansResponse>('/billing/plans'),
+        apiFetch<BillingEntitlementsResponse>('/billing/entitlements'),
+        apiFetch<BillingUsageResponse>('/billing/usage'),
+      ]);
 
       setSubscription(subscriptionResponse);
       setPlans(plansResponse);
@@ -77,69 +86,43 @@ export function BillingClient() {
   }
 
   return (
-    <main className="page-shell">
-      <PageHeader
-        eyebrow="Phase 9.2"
-        title="Billing state"
-        description={
-          <p>
-            Billing remains intentionally simple for MVP. The UI is read-only for organization
-            users and reflects the current subscription, derived entitlement state, usage summary,
-            and plan catalog owned by the API.
-          </p>
-        }
-      />
-
+    <Finance
+      icon={CreditCard}
+      title="Plan and billing"
+      description="Review subscription dates, usage and available plans."
+      error={error}
+      needsOrg={
+        !loading && !!sessionEmail && !currentOrganization?.organization
+      }
+    >
+      {' '}
       {!loading && entitlements ? (
-        <SectionCard title="Access mode">
-          <div className="detail-list">
-            <p>
-              <strong>Write access:</strong>{' '}
-              <StatusBadge
-                status={entitlements.entitlements.access_active ? 'active' : 'suspended'}
-                tone={entitlements.entitlements.access_active ? 'positive' : 'danger'}
-              />
-            </p>
-            <p>
-              {entitlements.entitlements.access_active
-                ? 'Organization writes are currently enabled. Historical reads continue under the existing RBAC policy.'
-                : `Organization writes are currently disabled. Blocking reason: ${entitlements.entitlements.blocking_reason ?? 'none'}. Historical reads remain available under the existing RBAC policy.`}
-            </p>
+        <div className="planBanner">
+          <div>
+            Current plan
+            <h2>
+              {subscription?.subscription?.plan.name ?? 'No subscription'}
+            </h2>
           </div>
-        </SectionCard>
-      ) : null}
-
-      <div className="panel-grid">
-        <SectionCard title="Session" dense>
-          {loading ? (
-            <LoadingState label="Loading session..." />
-          ) : (
-            <>
-              <p>{sessionEmail ?? 'No authenticated API session.'}</p>
-              <p className="panel__muted">
-                Current role: {currentOrganization?.membership?.role ?? 'No active organization'}
-              </p>
-            </>
-          )}
-        </SectionCard>
-
-        <SectionCard title="Current organization" dense>
-          {loading ? <LoadingState label="Loading organization..." /> : null}
-          {!loading && currentOrganization?.organization ? (
-            <div className="detail-list">
-              <p>{currentOrganization.organization.name}</p>
-              <p>Billing reads are limited to owner and admin memberships.</p>
-            </div>
-          ) : null}
-          {!loading && !currentOrganization?.organization ? (
-            <EmptyState
-              title="No active organization"
-              description="Billing screens need an active organization selection on the current session."
+          <div>
+            Write access{' '}
+            <StatusBadge
+              status={
+                entitlements.entitlements.access_active ? 'active' : 'suspended'
+              }
             />
-          ) : null}
-        </SectionCard>
-      </div>
-
+            {!entitlements.entitlements.access_active && (
+              <p>{entitlements.entitlements.blocking_reason}</p>
+            )}
+          </div>
+          <div>
+            Features<strong>{entitlements.entitlements.features.length}</strong>
+          </div>
+          <div>
+            Tracked items<strong>{usage?.usage.items.length ?? '—'}</strong>
+          </div>
+        </div>
+      ) : null}
       <div className="panel-grid">
         <SectionCard title="Subscription">
           {loading ? <LoadingState label="Loading subscription..." /> : null}
@@ -165,7 +148,9 @@ export function BillingClient() {
               </div>
               <div>
                 <dt>Trial start</dt>
-                <dd>{formatValue(subscription.subscription.trial_starts_at)}</dd>
+                <dd>
+                  {formatValue(subscription.subscription.trial_starts_at)}
+                </dd>
               </div>
               <div>
                 <dt>Trial end</dt>
@@ -173,11 +158,19 @@ export function BillingClient() {
               </div>
               <div>
                 <dt>Current period start</dt>
-                <dd>{formatValue(subscription.subscription.current_period_starts_at)}</dd>
+                <dd>
+                  {formatValue(
+                    subscription.subscription.current_period_starts_at
+                  )}
+                </dd>
               </div>
               <div>
                 <dt>Current period end</dt>
-                <dd>{formatValue(subscription.subscription.current_period_ends_at)}</dd>
+                <dd>
+                  {formatValue(
+                    subscription.subscription.current_period_ends_at
+                  )}
+                </dd>
               </div>
               <div>
                 <dt>Suspended at</dt>
@@ -196,7 +189,7 @@ export function BillingClient() {
           {!loading && subscription && !subscription.subscription ? (
             <EmptyState
               title="No subscription record"
-              description="This organization currently exposes the legacy no-subscription diagnostic state."
+              description="This organization has no subscription."
             />
           ) : null}
         </SectionCard>
@@ -207,7 +200,9 @@ export function BillingClient() {
             <dl className="detail-list">
               <div>
                 <dt>Access active</dt>
-                <dd>{entitlements.entitlements.access_active ? 'yes' : 'no'}</dd>
+                <dd>
+                  {entitlements.entitlements.access_active ? 'yes' : 'no'}
+                </dd>
               </div>
               <div>
                 <dt>Blocking reason</dt>
@@ -215,7 +210,9 @@ export function BillingClient() {
               </div>
               <div>
                 <dt>Subscription status</dt>
-                <dd>{entitlements.entitlements.subscription_status ?? 'n/a'}</dd>
+                <dd>
+                  {entitlements.entitlements.subscription_status ?? 'n/a'}
+                </dd>
               </div>
               <div>
                 <dt>Plan</dt>
@@ -233,12 +230,8 @@ export function BillingClient() {
           ) : null}
         </SectionCard>
       </div>
-
       <div className="panel-grid">
-        <SectionCard
-          title="Usage"
-          description="Usage remains informational only and is not a billing meter in MVP."
-        >
+        <SectionCard title="Usage" description="Usage is for reference only.">
           {loading ? <LoadingState label="Loading usage..." /> : null}
           {!loading && usage ? (
             <dl className="detail-list">
@@ -270,7 +263,10 @@ export function BillingClient() {
           ) : null}
         </SectionCard>
 
-        <SectionCard title="Plan catalog" description="Shared platform plans remain read-only to tenant users.">
+        <SectionCard
+          title="Plan catalog"
+          description="Plans available across Meridian."
+        >
           {loading ? <LoadingState label="Loading plans..." /> : null}
           {!loading && plans ? (
             <div className="table-wrap">
@@ -285,7 +281,12 @@ export function BillingClient() {
                 <tbody>
                   {plans.plans.map((plan) => (
                     <tr key={plan.id}>
-                      <td>{plan.name}</td>
+                      <td>
+                        {plan.name}{' '}
+                        {plan.id === subscription?.subscription?.plan.id && (
+                          <StatusBadge status="Current" tone="info" />
+                        )}
+                      </td>
                       <td>{plan.code}</td>
                       <td>
                         <StatusBadge status={plan.status} />
@@ -298,16 +299,14 @@ export function BillingClient() {
           ) : null}
         </SectionCard>
       </div>
-
-      {error ? <ErrorState message={error} /> : null}
-    </main>
+    </Finance>
   );
 }
 
 function formatValue(value: string | null) {
   if (!value) {
-    return 'n/a';
+    return '—';
   }
 
-  return value.slice(0, 19).replace('T', ' ');
+  return value.slice(0, 19).replace('T', ' ') + ' UTC';
 }
