@@ -1,3 +1,4 @@
+import { type Profile } from '../profile.js';
 export type PublisherStatus = 'active' | 'archived';
 export type PublisherTier = 'tier_1' | 'tier_2' | 'tier_3' | 'tier_4';
 
@@ -9,6 +10,9 @@ export type PublisherRecord = {
   website_url: string | null;
   primary_contact_name: string | null;
   primary_contact_email: string | null;
+  profile: Profile;
+  country: string | null;
+  timezone: string | null;
   notes: string | null;
   publisher_tier: PublisherTier;
   publisher_postback_percent: number;

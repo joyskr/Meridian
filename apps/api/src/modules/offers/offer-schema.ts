@@ -1,5 +1,7 @@
+import { offerProfile } from '../profile.js';
 import { z } from 'zod';
 
+const shortText = z.string().trim().max(120).transform(emptyToNull).nullable().optional();
 const eventCodePattern = /^[a-z][a-z0-9_]{0,39}$/;
 const trackingSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -44,6 +46,13 @@ export const createOfferSchema = z
     name: z.string().trim().min(1).max(160),
     description: optionalTrimmedString,
     tracking_slug: optionalTrackingSlug,
+    profile: offerProfile,
+    category: shortText,
+    goal_type: shortText,
+    external_source: shortText,
+    external_campaign_id: shortText,
+    preview_url: z.url({protocol:/^https?$/}).max(2048).nullable().optional(),
+    traffic_restrictions: optionalTrimmedString,
     terms: optionalTrimmedString,
     start_at: optionalIsoDateTime,
     end_at: optionalIsoDateTime,
@@ -63,6 +72,13 @@ export const updateOfferSchema = z
     name: z.string().trim().min(1).max(160).optional(),
     description: optionalTrimmedString,
     tracking_slug: optionalTrackingSlug,
+    profile: offerProfile,
+    category: shortText,
+    goal_type: shortText,
+    external_source: shortText,
+    external_campaign_id: shortText,
+    preview_url: z.url({protocol:/^https?$/}).max(2048).nullable().optional(),
+    traffic_restrictions: optionalTrimmedString,
     terms: optionalTrimmedString,
     start_at: optionalIsoDateTime,
     end_at: optionalIsoDateTime,
@@ -77,6 +93,13 @@ export const updateOfferSchema = z
       value.name === undefined &&
       value.description === undefined &&
       value.tracking_slug === undefined &&
+      value.profile === undefined &&
+      value.category === undefined &&
+      value.goal_type === undefined &&
+      value.external_source === undefined &&
+      value.external_campaign_id === undefined &&
+      value.preview_url === undefined &&
+      value.traffic_restrictions === undefined &&
       value.terms === undefined &&
       value.start_at === undefined &&
       value.end_at === undefined &&

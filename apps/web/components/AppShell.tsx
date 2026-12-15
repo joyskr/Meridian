@@ -31,7 +31,7 @@ import type { CurrentSessionResponse } from '@meridian/contracts';
 
 const icons: Record<string, typeof LayoutDashboard> = {
   Dashboard: LayoutDashboard,
-  Onboarding: Building2,
+  Organizations: Building2,
   Team: Users,
   Advertisers: Megaphone,
   Publishers: Radio,
@@ -53,14 +53,14 @@ type NavItem = {
 
 const PRIMARY_NAV: NavItem[] = [
   {
+    href: '/onboarding',
+    label: 'Organizations',
+    summary: 'Organization bootstrap and selection',
+  },
+  {
     href: '/dashboard',
     label: 'Dashboard',
     summary: 'Overview and module shortcuts',
-  },
-  {
-    href: '/onboarding',
-    label: 'Onboarding',
-    summary: 'Organization bootstrap and selection',
   },
   {
     href: '/team',

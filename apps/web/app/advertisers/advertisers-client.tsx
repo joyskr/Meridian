@@ -1,5 +1,11 @@
 'use client';
 
+import { PartnerIntegration } from '../../components/PartnerIntegration';
+import {
+  ProfileFields,
+  RecordSummary,
+  type Profile,
+} from '../../components/Profiles';
 import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
@@ -13,18 +19,26 @@ import type {
 import { apiFetch, getErrorMessage } from '../../lib/api';
 
 type AdvertiserFormState = {
+  profile: Profile;
   name: string;
   website_url: string;
   primary_contact_name: string;
   primary_contact_email: string;
+  billing_contact: string;
+  billing_email: string;
+  monthly_budget: string;
   notes: string;
 };
 
 const EMPTY_FORM: AdvertiserFormState = {
+  profile: {},
   name: '',
   website_url: '',
   primary_contact_name: '',
   primary_contact_email: '',
+  billing_contact: '',
+  billing_email: '',
+  monthly_budget: '',
   notes: '',
 };
 
@@ -35,6 +49,7 @@ const STATUS_OPTIONS: Array<'active' | 'archived' | 'all'> = [
 ];
 
 export function AdvertisersClient() {
+  const [issued, setIssued] = useState<{ id: string; key: string }>();
   const [editor, setEditor] = useState<Editor>(null);
   const [currentOrganization, setCurrentOrganization] =
     useState<CurrentOrganizationResponse | null>(null);
@@ -131,17 +146,18 @@ export function AdvertisersClient() {
     setError(null);
 
     try {
-      const response = await apiFetch<AdvertiserDetailResponse>(
-        '/advertisers',
-        {
-          method: 'POST',
-          body: JSON.stringify(toRequestPayload(createForm)),
-        }
-      );
+      const response = await apiFetch<
+        AdvertiserDetailResponse & { postback_key?: string }
+      >('/advertisers?include_postback_key=true', {
+        method: 'POST',
+        body: JSON.stringify(toRequestPayload(createForm)),
+      });
 
       setCreateForm(EMPTY_FORM);
       await loadAdvertiserState(statusFilter, response.advertiser.id);
-      setEditor(null);
+      if (response.postback_key)
+        setIssued({ id: response.advertiser.id, key: response.postback_key });
+      setEditor(response.postback_key ? 'detail' : null);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -207,6 +223,7 @@ export function AdvertisersClient() {
   }
 
   const currentRole = currentOrganization?.membership?.role ?? null;
+  const admin = currentRole === 'owner' || currentRole === 'admin';
   const canManageAdvertisers =
     currentRole === 'owner' ||
     currentRole === 'admin' ||
@@ -215,9 +232,17 @@ export function AdvertisersClient() {
   return (
     <Directory
       section="Advertisers"
+      tools={{
+        kind: 'Advertisers',
+        admin,
+        organizationId: currentOrganization?.organization?.id ?? '',
+        refresh: () => loadAdvertiserState('all'),
+      }}
       entries={advertisers.map((r) => ({
         id: r.id,
         name: r.name,
+        data: { ...r, ...r.profile },
+        keywords: [r.billing_contact, r.billing_email, r.website_url],
         info: r.primary_contact_name || '—',
         extra: r.primary_contact_email || '—',
         status: r.status,
@@ -230,6 +255,7 @@ export function AdvertisersClient() {
       editor={editor}
       onEditor={(mode) => {
         setError(null);
+        setIssued(undefined);
         setEditor(mode);
       }}
       filter={
@@ -267,6 +293,7 @@ export function AdvertisersClient() {
                 onSubmit={(event) => void handleCreateAdvertiser(event)}
               >
                 <AdvertiserFormFields
+                  admin={admin}
                   form={createForm}
                   disabled={submitting}
                   onChange={setCreateForm}
@@ -299,6 +326,42 @@ export function AdvertisersClient() {
                 <p>
                   <strong>Name:</strong> {selectedAdvertiser.advertiser.name}
                 </p>
+                {currentRole && currentRole !== 'viewer' && (
+                  <PartnerIntegration
+                    kind="advertisers"
+                    key={selectedAdvertiser.advertiser.id}
+                    id={selectedAdvertiser.advertiser.id}
+                    role={currentRole}
+                    initialKey={
+                      issued?.id === selectedAdvertiser.advertiser.id
+                        ? issued.key
+                        : undefined
+                    }
+                  />
+                )}
+                <RecordSummary
+                  kind="Advertisers"
+                  id={selectedAdvertiser.advertiser.id}
+                  profile={selectedAdvertiser.advertiser.profile ?? {}}
+                />
+                {selectedAdvertiser.advertiser.billing_contact && (
+                  <p>
+                    <strong>Billing contact: </strong>
+                    {selectedAdvertiser.advertiser.billing_contact}
+                  </p>
+                )}
+                {selectedAdvertiser.advertiser.billing_email && (
+                  <p>
+                    <strong>Billing email: </strong>
+                    {selectedAdvertiser.advertiser.billing_email}
+                  </p>
+                )}
+                {selectedAdvertiser.advertiser.monthly_budget && (
+                  <p>
+                    <strong>Monthly budget (USD): </strong>
+                    {selectedAdvertiser.advertiser.monthly_budget}
+                  </p>
+                )}
                 <p>
                   <strong>Status:</strong>{' '}
                   {selectedAdvertiser.advertiser.status}
@@ -315,6 +378,7 @@ export function AdvertisersClient() {
                   onSubmit={(event) => void handleUpdateAdvertiser(event)}
                 >
                   <AdvertiserFormFields
+                    admin={admin}
                     form={editForm}
                     disabled={submitting}
                     onChange={setEditForm}
@@ -360,10 +424,12 @@ export function AdvertisersClient() {
 }
 
 function AdvertiserFormFields({
+  admin,
   form,
   disabled,
   onChange,
 }: {
+  admin: boolean;
   form: AdvertiserFormState;
   disabled: boolean;
   onChange: (next: AdvertiserFormState) => void;
@@ -423,6 +489,56 @@ function AdvertiserFormFields({
           placeholder="advertiser@example.com"
         />
       </label>
+      <fieldset className="campaignFields">
+        <legend>Billing details</legend>
+        <label className="form-field">
+          <span>Billing contact</span>
+          <input
+            className="text-input"
+            maxLength={160}
+            value={form.billing_contact}
+            disabled={disabled}
+            placeholder="Accounts payable"
+            onChange={(event) =>
+              updateField('billing_contact', event.target.value)
+            }
+          />
+        </label>
+        <label className="form-field">
+          <span>Billing email</span>
+          <input
+            className="text-input"
+            type="email"
+            maxLength={254}
+            value={form.billing_email}
+            disabled={disabled}
+            placeholder="billing@example.com"
+            onChange={(event) =>
+              updateField('billing_email', event.target.value)
+            }
+          />
+        </label>
+        <label className="form-field">
+          <span>Monthly budget (USD)</span>
+          <input
+            className="text-input"
+            type="number"
+            min="0"
+            max="9999999999.99"
+            step="0.01"
+            value={form.monthly_budget}
+            disabled={disabled}
+            placeholder="5000.00"
+            onChange={(event) =>
+              updateField('monthly_budget', event.target.value)
+            }
+          />
+        </label>
+        <small>
+          For planning only. This budget does not stop traffic or trigger
+          alerts.
+        </small>
+      </fieldset>
       <label className="form-field">
         <span>Notes</span>
         <textarea
@@ -433,6 +549,13 @@ function AdvertiserFormFields({
           rows={4}
         />
       </label>
+      <ProfileFields
+        kind="Advertisers"
+        admin={admin}
+        profile={form.profile}
+        disabled={disabled}
+        onChange={(v) => updateField('profile', v)}
+      />
     </>
   );
 }
@@ -441,20 +564,28 @@ function toRequestPayload(
   form: AdvertiserFormState
 ): CreateAdvertiserRequest | UpdateAdvertiserRequest {
   return {
+    profile: form.profile,
     name: form.name,
     website_url: emptyToNull(form.website_url),
     primary_contact_name: emptyToNull(form.primary_contact_name),
     primary_contact_email: emptyToNull(form.primary_contact_email),
+    billing_contact: emptyToNull(form.billing_contact),
+    billing_email: emptyToNull(form.billing_email),
+    monthly_budget: emptyToNull(form.monthly_budget),
     notes: emptyToNull(form.notes),
   };
 }
 
 function toFormState(advertiser: Advertiser): AdvertiserFormState {
   return {
+    profile: advertiser.profile ?? {},
     name: advertiser.name,
     website_url: advertiser.website_url ?? '',
     primary_contact_name: advertiser.primary_contact_name ?? '',
     primary_contact_email: advertiser.primary_contact_email ?? '',
+    billing_contact: advertiser.billing_contact ?? '',
+    billing_email: advertiser.billing_email ?? '',
+    monthly_budget: advertiser.monthly_budget ?? '',
     notes: advertiser.notes ?? '',
   };
 }

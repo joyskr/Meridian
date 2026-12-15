@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  ProfileFields,
+  RecordSummary,
+  type Profile,
+} from '../../components/Profiles';
 import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
@@ -23,9 +28,16 @@ type OfferEventDefinitionFormState = {
 
 type OfferFormState = {
   advertiser_id: string;
+  profile: Profile;
   name: string;
   description: string;
   tracking_slug: string;
+  category: string;
+  goal_type: string;
+  external_source: string;
+  external_campaign_id: string;
+  preview_url: string;
+  traffic_restrictions: string;
   terms: string;
   start_at: string;
   end_at: string;
@@ -43,9 +55,16 @@ const EMPTY_EVENT: OfferEventDefinitionFormState = {
 
 const EMPTY_FORM: OfferFormState = {
   advertiser_id: '',
+  profile: {},
   name: '',
   description: '',
   tracking_slug: '',
+  category: '',
+  goal_type: '',
+  external_source: '',
+  external_campaign_id: '',
+  preview_url: '',
+  traffic_restrictions: '',
   terms: '',
   start_at: '',
   end_at: '',
@@ -246,6 +265,7 @@ export function OffersClient() {
   }
 
   const currentRole = currentOrganization?.membership?.role ?? null;
+  const admin = currentRole === 'owner' || currentRole === 'admin';
   const canManageOffers =
     currentRole === 'owner' ||
     currentRole === 'admin' ||
@@ -254,9 +274,23 @@ export function OffersClient() {
   return (
     <Directory
       section="Offers"
+      tools={{
+        kind: 'Offers',
+        admin,
+        organizationId: currentOrganization?.organization?.id ?? '',
+        refresh: () => loadOfferState('all'),
+      }}
       entries={offers.map((r) => ({
         id: r.id,
         name: r.name,
+        data: { ...r, ...r.profile, advertiser_id: r.advertiser.id },
+        keywords: [
+          r.category,
+          r.goal_type,
+          r.external_source,
+          r.external_campaign_id,
+          r.tracking_slug,
+        ],
         info: r.advertiser.name,
         extra: String(r.event_count),
         status: r.status,
@@ -315,6 +349,7 @@ export function OffersClient() {
                 onSubmit={(event) => void handleCreateOffer(event)}
               >
                 <OfferFormFields
+                  admin={admin}
                   advertisers={advertisers}
                   form={createForm}
                   disabled={submitting}
@@ -348,6 +383,73 @@ export function OffersClient() {
                 <p>
                   <strong>Name:</strong> {selectedOffer.offer.name}
                 </p>
+                {canManageOffers && (
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      const copy = toFormState(selectedOffer.offer);
+                      setCreateForm({
+                        ...copy,
+                        name: copy.name.slice(0, 153) + ' (copy)',
+                        tracking_slug: '',
+                        external_campaign_id: '',
+                        start_at: '',
+                        end_at: '',
+                        profile: {
+                          ...copy.profile,
+                          ...(admin ? { internal_notes: null } : {}),
+                        },
+                      });
+                      setError(null);
+                      setEditor('create');
+                    }}
+                  >
+                    Duplicate offer
+                  </button>
+                )}
+                <RecordSummary
+                  kind="Offers"
+                  id={selectedOffer.offer.id}
+                  profile={selectedOffer.offer.profile ?? {}}
+                />
+                {selectedOffer.offer.category && (
+                  <p>
+                    <strong>Category: </strong>
+                    {selectedOffer.offer.category}
+                  </p>
+                )}
+                {selectedOffer.offer.goal_type && (
+                  <p>
+                    <strong>Goal type: </strong>
+                    {selectedOffer.offer.goal_type}
+                  </p>
+                )}
+                {selectedOffer.offer.external_source && (
+                  <p>
+                    <strong>External source: </strong>
+                    {selectedOffer.offer.external_source}
+                  </p>
+                )}
+                {selectedOffer.offer.external_campaign_id && (
+                  <p>
+                    <strong>External campaign ID: </strong>
+                    {selectedOffer.offer.external_campaign_id}
+                  </p>
+                )}
+                {selectedOffer.offer.preview_url && (
+                  <p>
+                    <strong>Preview URL: </strong>
+                    {selectedOffer.offer.preview_url}
+                  </p>
+                )}
+                {selectedOffer.offer.traffic_restrictions && (
+                  <p>
+                    <strong>Traffic restrictions: </strong>
+                    {selectedOffer.offer.traffic_restrictions}
+                  </p>
+                )}
                 <p>
                   <strong>Status:</strong> {selectedOffer.offer.status}
                 </p>
@@ -372,6 +474,7 @@ export function OffersClient() {
                     onSubmit={(event) => void handleUpdateOffer(event)}
                   >
                     <OfferFormFields
+                      admin={admin}
                       advertisers={advertisers}
                       form={editForm}
                       disabled={
@@ -480,12 +583,14 @@ export function OffersClient() {
 }
 
 function OfferFormFields({
+  admin,
   advertisers,
   form,
   disabled,
   onChange,
 }: {
   advertisers: Advertiser[];
+  admin: boolean;
   form: OfferFormState;
   disabled: boolean;
   onChange: (next: OfferFormState) => void;
@@ -579,6 +684,88 @@ function OfferFormFields({
           rows={3}
         />
       </label>
+      <fieldset className="campaignFields">
+        <legend>Campaign details</legend>
+        <label className="form-field">
+          <span>Category</span>
+          <input
+            className="text-input"
+            maxLength={120}
+            list="vertical-options"
+            value={form.category}
+            disabled={disabled}
+            placeholder="Retail"
+            onChange={(event) => updateField('category', event.target.value)}
+          />
+        </label>
+        <label className="form-field">
+          <span>Goal type</span>
+          <input
+            className="text-input"
+            maxLength={120}
+            list="goal-options"
+            value={form.goal_type}
+            disabled={disabled}
+            placeholder="Sale, lead or install"
+            onChange={(event) => updateField('goal_type', event.target.value)}
+          />
+        </label>
+        <label className="form-field">
+          <span>External source</span>
+          <input
+            className="text-input"
+            maxLength={120}
+            value={form.external_source}
+            disabled={disabled}
+            placeholder="Partner network or CRM"
+            onChange={(event) =>
+              updateField('external_source', event.target.value)
+            }
+          />
+        </label>
+        <label className="form-field">
+          <span>External campaign ID</span>
+          <input
+            className="text-input"
+            maxLength={120}
+            value={form.external_campaign_id}
+            disabled={disabled}
+            placeholder="CAM-2048"
+            onChange={(event) =>
+              updateField('external_campaign_id', event.target.value)
+            }
+          />
+        </label>
+        <label className="form-field">
+          <span>Preview URL</span>
+          <input
+            className="text-input"
+            type="url"
+            maxLength={2048}
+            value={form.preview_url}
+            disabled={disabled}
+            placeholder="https://example.com/preview"
+            onChange={(event) => updateField('preview_url', event.target.value)}
+          />
+        </label>
+        <label className="form-field">
+          <span>Traffic restrictions</span>
+          <textarea
+            className="text-input"
+            maxLength={4000}
+            value={form.traffic_restrictions}
+            disabled={disabled}
+            placeholder="No incentivized traffic"
+            onChange={(event) =>
+              updateField('traffic_restrictions', event.target.value)
+            }
+          />
+        </label>
+        <small>
+          The preview and restrictions are for reference. They do not redirect
+          or filter traffic.
+        </small>
+      </fieldset>
       <label className="form-field">
         <span>Terms</span>
         <textarea
@@ -734,6 +921,13 @@ function OfferFormFields({
           </button>
         </div>
       </div>
+      <ProfileFields
+        kind="Offers"
+        admin={admin}
+        profile={form.profile}
+        disabled={disabled}
+        onChange={(v) => updateField('profile', v)}
+      />
     </>
   );
 }
@@ -741,9 +935,16 @@ function OfferFormFields({
 function toCreatePayload(form: OfferFormState): CreateOfferRequest {
   return {
     advertiser_id: form.advertiser_id,
+    profile: form.profile,
     name: form.name,
     description: emptyToNull(form.description),
     tracking_slug: emptyToNull(form.tracking_slug),
+    category: emptyToNull(form.category),
+    goal_type: emptyToNull(form.goal_type),
+    external_source: emptyToNull(form.external_source),
+    external_campaign_id: emptyToNull(form.external_campaign_id),
+    preview_url: emptyToNull(form.preview_url),
+    traffic_restrictions: emptyToNull(form.traffic_restrictions),
     terms: emptyToNull(form.terms),
     start_at: localDateTimeToIso(form.start_at),
     end_at: localDateTimeToIso(form.end_at),
@@ -772,9 +973,16 @@ function toUpdatePayload(form: OfferFormState): UpdateOfferRequest {
 function toFormState(offer: Offer): OfferFormState {
   return {
     advertiser_id: offer.advertiser.id,
+    profile: offer.profile ?? {},
     name: offer.name,
     description: offer.description ?? '',
     tracking_slug: offer.tracking_slug ?? '',
+    category: offer.category ?? '',
+    goal_type: offer.goal_type ?? '',
+    external_source: offer.external_source ?? '',
+    external_campaign_id: offer.external_campaign_id ?? '',
+    preview_url: offer.preview_url ?? '',
+    traffic_restrictions: offer.traffic_restrictions ?? '',
     terms: offer.terms ?? '',
     start_at: isoToLocalDateTime(offer.start_at),
     end_at: isoToLocalDateTime(offer.end_at),
@@ -794,7 +1002,7 @@ function toEventFormState(
   return {
     event_code: eventDefinition.event_code,
     event_name: eventDefinition.event_name,
-    advertiser_payout: eventDefinition.advertiser_payout,
+    advertiser_payout: String(eventDefinition.advertiser_payout),
   };
 }
 

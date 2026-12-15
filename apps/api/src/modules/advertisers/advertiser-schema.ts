@@ -1,3 +1,4 @@
+import { advertiserProfile } from '../profile.js';
 import { z } from 'zod';
 
 const optionalTrimmedString = z.string().trim().max(160).transform(emptyToNull).nullable().optional();
@@ -10,6 +11,10 @@ export const createAdvertiserSchema = z.object({
   website_url: optionalUrl,
   primary_contact_name: optionalTrimmedString,
   primary_contact_email: optionalEmail,
+  profile: advertiserProfile,
+  billing_contact: optionalTrimmedString,
+  billing_email: optionalEmail,
+  monthly_budget: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/, 'Enter a USD amount with up to two decimals').nullable().optional(),
   notes: optionalNotes
 });
 
@@ -18,6 +23,10 @@ export const updateAdvertiserSchema = z.object({
   website_url: optionalUrl,
   primary_contact_name: optionalTrimmedString,
   primary_contact_email: optionalEmail,
+  profile: advertiserProfile,
+  billing_contact: optionalTrimmedString,
+  billing_email: optionalEmail,
+  monthly_budget: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/, 'Enter a USD amount with up to two decimals').nullable().optional(),
   notes: optionalNotes
 }).refine(
   (value) =>
@@ -25,6 +34,10 @@ export const updateAdvertiserSchema = z.object({
     value.website_url !== undefined ||
     value.primary_contact_name !== undefined ||
     value.primary_contact_email !== undefined ||
+    value.profile !== undefined ||
+    value.billing_contact !== undefined ||
+    value.billing_email !== undefined ||
+    value.monthly_budget !== undefined ||
     value.notes !== undefined,
   {
     message: 'At least one field must be provided'

@@ -1,3 +1,4 @@
+import { validateProfile, checkImportOrganization } from '../modules/profile.js';
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
@@ -35,16 +36,22 @@ export function createAdvertisersRouter({
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
       await requireOrganizationWriteEntitlement(organizationActor, billingService);
+      checkImportOrganization(organizationActor, request.body);
       const body = parseBody(createAdvertiserSchema, request.body);
+      await validateProfile(organizationActor, membershipService, body.profile);
       const result = await advertiserService.createAdvertiser(organizationActor, {
         name: body.name,
         websiteUrl: body.website_url ?? null,
         primaryContactName: body.primary_contact_name ?? null,
         primaryContactEmail: body.primary_contact_email ?? null,
+        profile: body.profile,
+        billing_contact: body.billing_contact ?? null,
+        billing_email: body.billing_email ?? null,
+        monthly_budget: body.monthly_budget ?? null,
         notes: body.notes ?? null
       });
 
-      response.status(201).json(result);
+      response.set('Cache-Control','no-store').status(201).json(request.query.include_postback_key==='true'?result:{advertiser:result.advertiser});
     } catch (error) {
       next(error);
     }
@@ -84,11 +91,16 @@ export function createAdvertisersRouter({
       const organizationActor = await membershipService.requireOrganizationActor(actor);
       await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updateAdvertiserSchema, request.body);
+      await validateProfile(organizationActor, membershipService, body.profile);
       const result = await advertiserService.updateAdvertiser(organizationActor, request.params.advertiserId, {
         name: body.name,
         websiteUrl: body.website_url,
         primaryContactName: body.primary_contact_name,
         primaryContactEmail: body.primary_contact_email,
+        profile: body.profile,
+        billing_contact: body.billing_contact,
+        billing_email: body.billing_email,
+        monthly_budget: body.monthly_budget,
         notes: body.notes
       });
 

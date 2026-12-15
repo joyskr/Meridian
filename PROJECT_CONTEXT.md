@@ -487,10 +487,13 @@
   - global web styling standardized for spacing, cards, typography, tables, buttons, and responsive desktop/tablet behavior
   - the Next.js ESLint plugin warning is now resolved and `npm run build` completes cleanly
 - Netlify builds read `NEXT_PUBLIC_API_BASE_URL` from the site environment. Next.js proxies browser requests from `/api` to the configured API origin so session cookies stay first-party. Keep the frontend origin in the backend CORS allowlist. Rebuild after changes.
-- The workspace Dashboard lives at `/dashboard`. Login routes by the server-provided `user.platform_admin` flag. Agency users select their organization through onboarding.
+- The workspace Dashboard lives at `/dashboard`. Login routes by the server-provided `user.platform_admin` flag. Organizations appears above Dashboard and links to `/onboarding` for workspace selection.
 - The authenticated session returns the same platform_admin flag. Workspace navigation and direct Internal visits require an affirmative flag. Internal APIs independently enforce the platform allowlist.
 - Dashboard totals use UTC days from the traffic and conversion reports. The conversion rate divides finalized events by clicks over the selected period.
 - Workspace directories filter loaded records by text and open details and forms in side panels. Status filtering and permissions remain API-driven. Onboarding updates the active organization in the shared header.
+- Migration 018 adds optional advertiser billing details, publisher location and offer campaign fields. The workspace displays these in creation, editing and record details.
+- Migration 019 adds optional profile metadata. Directory tools provide filters, customizable columns, CSV templates and create-only imports. Test offer labels do not isolate traffic. Only use test organizations for simulated traffic.
+- Directory search includes billing contact and email, publisher country and time zone, offer category, goal type, tracking slug, external source and campaign ID. Goal type describes the campaign while event definitions govern conversions.
 - Finance pages share responsive panels. Reports retain separate grouping and pagination per report, audit details open in a dialog, and Internal uses platform directory counts and lookups.
 - The API now falls back to Railway's injected `PORT` so production health checks can bind correctly
 - Phase 7.2 payout adjustment architecture has been reviewed and frozen as append-only payout correction records
@@ -671,3 +674,11 @@
 - Report JSON responses are paginated and expose explicit filter, sorting, and pagination metadata
 - Direct CSV downloads use the active filters and sorting but intentionally bypass pagination to return the full filtered result set
 - Public business entities use entity-prefixed opaque immutable IDs at the API boundary; tracking tokens remain a separate routing-identity class
+
+## Assignment tracking tools
+
+Migration 020 adds per-assignment publisher callback templates and a durable conversion delivery queue. The API process dispatches eligible callbacks when configured. Netlify uses NEXT_PUBLIC_API_BASE_URL for shareable tracking links. Migration 021 moves partner setup into the organization directory. Render needs one stable API-only ENCRYPTION_KEY for HMAC and publisher bearer tokens. Generate 32 random bytes with openssl rand -hex 32 and store the same value on all API instances. Losing or replacing it requires reissuing encrypted credentials. API key mode can run without it. Set TRUSTED_PROXY_CIDRS only to verified ingress networks before relying on forwarded IPs. Otherwise IP checks and rate limits see the direct peer, which may be a shared proxy. Existing advertisers must provision credentials after migration. See API_CONTRACT.md for the rollout and manual verification steps. The tracking simulator is read-only and separate from live redirects and ingestion.
+
+## Traffic review
+
+Migration 022 records automated user agents and bursts on new clicks. Payouts → Traffic review shows flagged clicks, warnings, pending holds and decisions. Owners and admins can release or exclude a pending conversion with a reason. Both payout preview and batch creation omit pending and excluded records. Reports and callbacks retain finalized conversion semantics. Existing finalized conversions and batches are unchanged. Verify trusted proxy networks before relying on IP signals. Rate checks query the last day of clicks per assignment at first finalization. Monitor query latency on high-volume assignments.

@@ -18,7 +18,17 @@ try {
   });
   assert.equal(advertiser.status, 201);
 
+  const details = {
+    category: 'Retail',
+    goal_type: 'Sale',
+    external_source: 'Partner network',
+    external_campaign_id: 'ABC-123',
+    preview_url: 'https://example.com/preview',
+    traffic_restrictions: 'No incentives'
+  };
   const createResponse = await agent.post('/offers').send({
+    ...details,
+    profile: { tags: 'Partner' },
     advertiser_id: advertiser.body.advertiser.id,
     name: 'Contract Offer',
     description: 'Contract description',
@@ -42,19 +52,26 @@ try {
   assert.deepEqual(Object.keys(createResponse.body.offer).sort(), [
     'advertiser',
     'archived_at',
+    'category',
     'created_at',
     'daily_cap',
     'description',
     'end_at',
     'event_definitions',
+    'external_campaign_id',
+    'external_source',
+    'goal_type',
     'id',
     'monthly_cap',
     'name',
     'overall_cap',
+    'preview_url',
+    'profile',
     'start_at',
     'status',
     'terms',
     'tracking_slug',
+    'traffic_restrictions',
     'updated_at'
   ]);
   assert.deepEqual(Object.keys(createResponse.body.offer.advertiser).sort(), ['id', 'name']);
@@ -70,14 +87,23 @@ try {
   assert.deepEqual(Object.keys(listResponse.body).sort(), ['offers']);
   assert.deepEqual(Object.keys(listResponse.body.offers[0]).sort(), [
     'advertiser',
+    'category',
     'created_at',
     'event_count',
+    'external_campaign_id',
+    'external_source',
+    'goal_type',
     'id',
     'name',
+    'profile',
     'status',
     'tracking_slug',
     'updated_at'
   ]);
+
+  for (const key of ['category', 'external_campaign_id', 'external_source', 'goal_type']) {
+    assert.equal(listResponse.body.offers[0][key], details[key]);
+  }
 
   const detailResponse = await agent.get(`/offers/${createResponse.body.offer.id}`);
   assert.equal(detailResponse.status, 200);
@@ -86,6 +112,21 @@ try {
   const updateResponse = await agent.patch(`/offers/${createResponse.body.offer.id}`).send({
     description: 'Updated description'
   });
+  for (const [key, value] of Object.entries(details)) {
+    assert.equal(createResponse.body.offer[key], value);
+    assert.equal(detailResponse.body.offer[key], value);
+    assert.equal(updateResponse.body.offer[key], value);
+  }
+  const path = `/offers/${createResponse.body.offer.id}`;
+  assert.equal(updateResponse.body.offer.profile.tags, 'Partner');
+  assert.equal((await agent.patch(path).send({profile:{unknown:'value'}})).status,400);
+  assert.equal((await agent.patch(path).send({profile:{tags:null}})).status,200);
+  assert.equal((await agent.get(path)).body.offer.profile.tags,null);
+  const invalidField = await agent.patch(path).send({ preview_url: 'file:///example' });
+  assert.equal(invalidField.status, 400);
+  const cleared = await agent.patch(path).send({ category: null });
+  assert.equal(cleared.status, 200);
+  assert.equal((await agent.get(path)).body.offer.category, null);
   assert.equal(updateResponse.status, 200);
   assert.deepEqual(Object.keys(updateResponse.body).sort(), ['offer']);
 

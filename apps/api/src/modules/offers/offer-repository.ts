@@ -1,3 +1,4 @@
+import { type Profile } from '../profile.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   OfferAdvertiserSummaryRecord,
@@ -24,6 +25,13 @@ export class OfferRepository {
     normalizedName: string;
     description: string | null;
     trackingSlug: string | null;
+    profile: Profile;
+    category: string | null;
+    goal_type: string | null;
+    external_source: string | null;
+    external_campaign_id: string | null;
+    preview_url: string | null;
+    traffic_restrictions: string | null;
     terms: string | null;
     startAt: Date | null;
     endAt: Date | null;
@@ -46,11 +54,18 @@ export class OfferRepository {
          daily_cap,
          monthly_cap,
          overall_cap,
+         category,
+         external_campaign_id,
+         preview_url,
+         traffic_restrictions,
+         goal_type,
+         external_source,
+         profile,
          status
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'draft')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, 'draft')
        RETURNING id, organization_id, advertiser_id, name, normalized_name, description,
-         tracking_slug, terms, start_at, end_at, daily_cap, monthly_cap, overall_cap,
+         tracking_slug, terms, category, external_campaign_id, preview_url, traffic_restrictions, goal_type, external_source, profile, start_at, end_at, daily_cap, monthly_cap, overall_cap,
          status, archived_at, created_at, updated_at`,
       [
         offer.id,
@@ -65,7 +80,14 @@ export class OfferRepository {
         offer.endAt,
         offer.dailyCap,
         offer.monthlyCap,
-        offer.overallCap
+        offer.overallCap,
+        offer.category,
+        offer.external_campaign_id,
+        offer.preview_url,
+        offer.traffic_restrictions,
+        offer.goal_type,
+        offer.external_source,
+        JSON.stringify(offer.profile)
       ]
     );
 
@@ -93,6 +115,13 @@ export class OfferRepository {
           offers.description,
           offers.tracking_slug,
           offers.terms,
+          offers.category,
+          offers.external_campaign_id,
+          offers.preview_url,
+          offers.traffic_restrictions,
+          offers.goal_type,
+          offers.external_source,
+          offers.profile,
           offers.start_at,
           offers.end_at,
           offers.daily_cap,
@@ -125,6 +154,13 @@ export class OfferRepository {
           offers.description,
           offers.tracking_slug,
           offers.terms,
+          offers.category,
+          offers.external_campaign_id,
+          offers.preview_url,
+          offers.traffic_restrictions,
+          offers.goal_type,
+          offers.external_source,
+          offers.profile,
           offers.start_at,
           offers.end_at,
           offers.daily_cap,
@@ -188,7 +224,7 @@ export class OfferRepository {
 
     const result = await this.database.query<OfferRecord>(
       `SELECT id, organization_id, advertiser_id, name, normalized_name, description,
-          tracking_slug, terms, start_at, end_at, daily_cap, monthly_cap, overall_cap,
+          tracking_slug, terms, category, external_campaign_id, preview_url, traffic_restrictions, goal_type, external_source, profile, start_at, end_at, daily_cap, monthly_cap, overall_cap,
           status, archived_at, created_at, updated_at
        FROM offers
        WHERE organization_id = $1
@@ -210,6 +246,13 @@ export class OfferRepository {
     normalizedName: string;
     description: string | null;
     trackingSlug: string | null;
+    profile: Profile;
+    category: string | null;
+    goal_type: string | null;
+    external_source: string | null;
+    external_campaign_id: string | null;
+    preview_url: string | null;
+    traffic_restrictions: string | null;
     terms: string | null;
     startAt: Date | null;
     endAt: Date | null;
@@ -230,10 +273,17 @@ export class OfferRepository {
            daily_cap = $10,
            monthly_cap = $11,
            overall_cap = $12,
+           category = $13,
+           external_campaign_id = $14,
+           preview_url = $15,
+           traffic_restrictions = $16,
+           goal_type = $17,
+           external_source = $18,
+           profile = $19,
            updated_at = NOW()
        WHERE id = $1
        RETURNING id, organization_id, advertiser_id, name, normalized_name, description,
-         tracking_slug, terms, start_at, end_at, daily_cap, monthly_cap, overall_cap,
+         tracking_slug, terms, category, external_campaign_id, preview_url, traffic_restrictions, goal_type, external_source, profile, start_at, end_at, daily_cap, monthly_cap, overall_cap,
          status, archived_at, created_at, updated_at`,
       [
         offer.id,
@@ -247,7 +297,14 @@ export class OfferRepository {
         offer.endAt,
         offer.dailyCap,
         offer.monthlyCap,
-        offer.overallCap
+        offer.overallCap,
+        offer.category,
+        offer.external_campaign_id,
+        offer.preview_url,
+        offer.traffic_restrictions,
+        offer.goal_type,
+        offer.external_source,
+        JSON.stringify(offer.profile)
       ]
     );
 
@@ -294,7 +351,7 @@ export class OfferRepository {
            updated_at = NOW()
        WHERE id = $1
        RETURNING id, organization_id, advertiser_id, name, normalized_name, description,
-         tracking_slug, terms, start_at, end_at, daily_cap, monthly_cap, overall_cap,
+         tracking_slug, terms, category, external_campaign_id, preview_url, traffic_restrictions, goal_type, external_source, profile, start_at, end_at, daily_cap, monthly_cap, overall_cap,
          status, archived_at, created_at, updated_at`,
       [offerId, status, archivedAt]
     );

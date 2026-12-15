@@ -1,3 +1,4 @@
+import { type Profile } from '../profile.js';
 import type { AdvertiserStatus } from '../advertisers/advertiser-types.js';
 
 export type OfferStatus = 'draft' | 'active' | 'paused' | 'archived';
@@ -10,6 +11,13 @@ export type OfferRecord = {
   normalized_name: string;
   description: string | null;
   tracking_slug: string | null;
+  profile: Profile;
+  category: string | null;
+  goal_type: string | null;
+  external_source: string | null;
+  external_campaign_id: string | null;
+  preview_url: string | null;
+  traffic_restrictions: string | null;
   terms: string | null;
   start_at: Date | null;
   end_at: Date | null;

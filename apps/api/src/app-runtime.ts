@@ -33,7 +33,11 @@ import { ReportService } from './modules/reports/report-service.js';
 import { TrackingRepository } from './modules/tracking/tracking-repository.js';
 import { TrackingService } from './modules/tracking/tracking-service.js';
 
+import {TrafficReview} from './modules/tracking/traffic-review.js';
+import {Integrations} from './modules/tracking/integrations.js';
 export type AppRuntime = {
+  trafficReview:TrafficReview;
+  integrations:Integrations;
   authService: AuthService;
   advertiserService: AdvertiserService;
   auditService: AuditService;
@@ -109,6 +113,8 @@ export async function createRuntime(options: {
     payoutService,
     publisherService,
     reportService,
+    trafficReview:new TrafficReview(database),
+    integrations:new Integrations(database,config),
     trackingService,
     config,
     async close() {

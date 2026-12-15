@@ -1,3 +1,4 @@
+import {rawBodies} from '../../modules/tracking/postbacks.js';
 import express from 'express';
 import type { AppRuntime } from '../../app-runtime.js';
 import { createAdvertisersRouter } from '../../routes/advertisers.js';
@@ -39,6 +40,8 @@ export function createApp(
     | 'publisherService'
     | 'reportService'
     | 'trackingService'
+    | 'trafficReview'
+    | 'integrations'
     | 'config'
   >
 ) {
@@ -46,7 +49,8 @@ export function createApp(
 
   app.disable('x-powered-by');
   app.use(createCorsMiddleware(runtime.config));
-  app.use(express.json());
+  if(runtime.config.trustedProxies?.length)app.set('trust proxy',runtime.config.trustedProxies);
+  app.use(express.json({verify(req,_res,buf){rawBodies.set(req,buf)}}));
   app.use(requestContextMiddleware);
   app.use(createSecurityMiddleware(runtime.config));
   app.use(healthRouter);

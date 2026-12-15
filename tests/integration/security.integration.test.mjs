@@ -92,7 +92,7 @@ try {
 
   const throttledClick = await request(context.app)
     .get(`/t/${trackingToken}`)
-    .set('x-forwarded-for', '198.51.100.10');
+    .set('x-forwarded-for', '198.51.100.11');
   assert.equal(throttledClick.status, 429);
   assert.equal(throttledClick.body.error.code, 'public_rate_limit_exceeded');
 

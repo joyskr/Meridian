@@ -9,7 +9,13 @@ try {
   const { agent } = await loginAgent(context, 'owner-publisher-contract@example.com');
   await createOrganization(agent, 'Publisher Contract Agency');
 
+  const details = {
+    country: 'India',
+    timezone: 'Asia/Kolkata'
+  };
   const createResponse = await agent.post('/publishers').send({
+    ...details,
+    profile: { tags: 'Partner' },
     name: 'Contract Publisher',
     website_url: 'https://contract-publisher.example',
     primary_contact_name: 'Contract Lead',
@@ -20,15 +26,18 @@ try {
   assert.deepEqual(Object.keys(createResponse.body).sort(), ['publisher']);
   assert.deepEqual(Object.keys(createResponse.body.publisher).sort(), [
     'archived_at',
+    'country',
     'created_at',
     'id',
     'name',
     'notes',
     'primary_contact_email',
     'primary_contact_name',
+    'profile',
     'publisher_postback_percent',
     'publisher_tier',
     'status',
+    'timezone',
     'updated_at',
     'website_url'
   ]);
@@ -38,15 +47,18 @@ try {
   assert.deepEqual(Object.keys(listResponse.body).sort(), ['publishers']);
   assert.deepEqual(Object.keys(listResponse.body.publishers[0]).sort(), [
     'archived_at',
+    'country',
     'created_at',
     'id',
     'name',
     'notes',
     'primary_contact_email',
     'primary_contact_name',
+    'profile',
     'publisher_postback_percent',
     'publisher_tier',
     'status',
+    'timezone',
     'updated_at',
     'website_url'
   ]);
@@ -69,6 +81,21 @@ try {
   const updateResponse = await agent.patch(`/publishers/${createResponse.body.publisher.id}`).send({
     notes: 'Updated contract notes'
   });
+  for (const [key, value] of Object.entries(details)) {
+    assert.equal(createResponse.body.publisher[key], value);
+    assert.equal(detailResponse.body.publisher[key], value);
+    assert.equal(updateResponse.body.publisher[key], value);
+  }
+  const path = `/publishers/${createResponse.body.publisher.id}`;
+  assert.equal(updateResponse.body.publisher.profile.tags, 'Partner');
+  assert.equal((await agent.patch(path).send({profile:{unknown:'value'}})).status,400);
+  assert.equal((await agent.patch(path).send({profile:{tags:null}})).status,200);
+  assert.equal((await agent.get(path)).body.publisher.profile.tags,null);
+  const invalidField = await agent.patch(path).send({ timezone: 'Unknown/City' });
+  assert.equal(invalidField.status, 400);
+  const cleared = await agent.patch(path).send({ country: null });
+  assert.equal(cleared.status, 200);
+  assert.equal((await agent.get(path)).body.publisher.country, null);
   assert.equal(updateResponse.status, 200);
   assert.deepEqual(Object.keys(updateResponse.body).sort(), ['publisher']);
 

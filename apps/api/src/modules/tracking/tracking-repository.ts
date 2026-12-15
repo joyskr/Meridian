@@ -1,3 +1,4 @@
+import { clickFlags } from './traffic-review.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   ApprovedAttributionParameters,
@@ -86,7 +87,7 @@ export class TrackingRepository {
          request_user_agent,
          request_referer,
          request_id,
-         clicked_at
+         clicked_at,risk_flags
        )
        VALUES (
          $1,
@@ -112,7 +113,7 @@ export class TrackingRepository {
          CAST($21 AS TEXT),
          CAST($22 AS TEXT),
          CAST($23 AS TEXT),
-         CAST($24 AS TIMESTAMPTZ)
+         CAST($24 AS TIMESTAMPTZ),$25
        )
        RETURNING id, organization_id, offer_assignment_id, offer_id, publisher_id, advertiser_id,
          tracking_token_hash, tracking_resolution_status, resolved_redirect_url, request_ip_hash,
@@ -144,7 +145,7 @@ export class TrackingRepository {
         click.requestUserAgent,
         click.requestReferer,
         click.requestId,
-        click.clickedAt
+        click.clickedAt,await clickFlags(this.database,click)
       ]
     );
 

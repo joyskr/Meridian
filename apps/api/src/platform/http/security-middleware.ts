@@ -171,18 +171,6 @@ export function createSecurityMiddleware(config: RuntimeConfig) {
 }
 
 export function extractClientIp(request: Pick<Request, 'ip' | 'headers'>) {
-  const forwardedFor = request.headers['x-forwarded-for'];
-  const forwardedValue = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
-
-  if (typeof forwardedValue === 'string') {
-    const [firstAddress] = forwardedValue.split(',');
-    const normalized = firstAddress.trim();
-
-    if (normalized.length > 0) {
-      return normalized;
-    }
-  }
-
   return request.ip ?? 'unknown';
 }
 

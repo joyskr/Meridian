@@ -1,0 +1,53 @@
+.partner-settings {
+  border: 1px solid #ccdbea;
+  border-radius: 12px;
+  background: #f6f9fd;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  color: #183554;
+  font-size: 14px;
+  min-width: 0;
+}
+.partner-settings summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.partner-settings fieldset,
+.partner-secret {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 14px 0 0;
+  border: 0;
+  margin: 0;
+}
+.partner-settings button {
+  border: 1px solid #c2d2eb;
+  background: white;
+  border-radius: 8px;
+  color: #164fad;
+  padding: 8px 12px;
+  cursor: pointer;
+  margin: 2px 0;
+}
+.partner-settings button:hover {
+  background: #eaf2ff;
+}
+.partner-settings small {
+  line-height: 1.5;
+  color: #48617d;
+}
+.partner-settings input:not([type='checkbox']),
+.partner-settings select {
+  width: 100%;
+  margin-top: 5px;
+}
+.partner-secret {
+  background: #fff4cd;
+  padding: 12px;
+  margin-top: 12px;
+  border-radius: 8px;
+}
+.partner-settings [role='alert'] {
+  color: #aa2532;
+}

@@ -1,3 +1,4 @@
+import { validateProfile, checkImportOrganization } from '../modules/profile.js';
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
@@ -36,12 +37,17 @@ export function createPublishersRouter({
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
       await requireOrganizationWriteEntitlement(organizationActor, billingService);
+      checkImportOrganization(organizationActor, request.body);
       const body = parseBody(createPublisherSchema, request.body);
+      await validateProfile(organizationActor, membershipService, body.profile);
       const result = await publisherService.createPublisher(organizationActor, {
         name: body.name,
         websiteUrl: body.website_url ?? null,
         primaryContactName: body.primary_contact_name ?? null,
         primaryContactEmail: body.primary_contact_email ?? null,
+        profile: body.profile,
+        country: body.country ?? null,
+        timezone: body.timezone ?? null,
         notes: body.notes ?? null,
         publisherTier: body.publisher_tier ?? null,
         publisherPostbackPercent: body.publisher_postback_percent ?? null
@@ -87,11 +93,15 @@ export function createPublishersRouter({
       const organizationActor = await membershipService.requireOrganizationActor(actor);
       await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updatePublisherSchema, request.body);
+      await validateProfile(organizationActor, membershipService, body.profile);
       const result = await publisherService.updatePublisher(organizationActor, request.params.publisherId, {
         name: body.name,
         websiteUrl: body.website_url,
         primaryContactName: body.primary_contact_name,
         primaryContactEmail: body.primary_contact_email,
+        profile: body.profile,
+        country: body.country,
+        timezone: body.timezone,
         notes: body.notes,
         publisherTier: body.publisher_tier,
         publisherPostbackPercent: body.publisher_postback_percent

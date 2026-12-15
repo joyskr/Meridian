@@ -1,3 +1,4 @@
+import { visibleProfile, type Profile } from '../profile.js';
 import { AppError } from '../../platform/http/shared-error.js';
 import { createPublicId } from '../../platform/security/ids.js';
 import type { OrganizationActor } from '../memberships/membership-types.js';
@@ -26,7 +27,7 @@ export class OfferService {
     const eventCountMap = new Map(eventCounts.map((item) => [item.offerId, item.count]));
 
     return {
-      offers: offers.map((offer) => presentOfferListItem(offer, eventCountMap.get(offer.id) ?? 0))
+      offers: offers.map((offer) => presentOfferListItem(actor, offer, eventCountMap.get(offer.id) ?? 0))
     };
   }
 
@@ -36,7 +37,7 @@ export class OfferService {
     const eventDefinitions = await this.repository.listOfferEventDefinitions(offer.id);
 
     return {
-      offer: presentOffer(offer, eventDefinitions)
+      offer: presentOffer(actor, offer, eventDefinitions)
     };
   }
 
@@ -47,6 +48,13 @@ export class OfferService {
       name: string;
       description: string | null;
       trackingSlug: string | null;
+      profile?: Profile;
+      category: string | null;
+      goal_type: string | null;
+      external_source: string | null;
+      external_campaign_id: string | null;
+      preview_url: string | null;
+      traffic_restrictions: string | null;
       terms: string | null;
       startAt: string | null;
       endAt: string | null;
@@ -78,6 +86,13 @@ export class OfferService {
         normalizedName: normalizeOfferName(name),
         description: normalizeNullable(input.description),
         trackingSlug: normalizeTrackingSlug(input.trackingSlug),
+        profile: input.profile ?? {},
+        category: input.category,
+        goal_type: input.goal_type,
+        external_source: input.external_source,
+        external_campaign_id: input.external_campaign_id,
+        preview_url: input.preview_url,
+        traffic_restrictions: input.traffic_restrictions,
         terms: normalizeNullable(input.terms),
         startAt: offerWindow.startAt,
         endAt: offerWindow.endAt,
@@ -129,6 +144,13 @@ export class OfferService {
       name?: string;
       description?: string | null;
       trackingSlug?: string | null;
+      profile?: Profile;
+      category?: string | null;
+      goal_type?: string | null;
+      external_source?: string | null;
+      external_campaign_id?: string | null;
+      preview_url?: string | null;
+      traffic_restrictions?: string | null;
       terms?: string | null;
       startAt?: string | null;
       endAt?: string | null;
@@ -184,6 +206,13 @@ export class OfferService {
           input.trackingSlug !== undefined
             ? normalizeTrackingSlug(input.trackingSlug)
             : offer.tracking_slug,
+        profile: { ...offer.profile, ...input.profile },
+        category: input.category !== undefined ? input.category : offer.category,
+        goal_type: input.goal_type !== undefined ? input.goal_type : offer.goal_type,
+        external_source: input.external_source !== undefined ? input.external_source : offer.external_source,
+        external_campaign_id: input.external_campaign_id !== undefined ? input.external_campaign_id : offer.external_campaign_id,
+        preview_url: input.preview_url !== undefined ? input.preview_url : offer.preview_url,
+        traffic_restrictions: input.traffic_restrictions !== undefined ? input.traffic_restrictions : offer.traffic_restrictions,
         terms: input.terms !== undefined ? normalizeNullable(input.terms) : offer.terms,
         startAt: offerWindow.startAt,
         endAt: offerWindow.endAt,
@@ -561,7 +590,7 @@ function ensureOfferWriteAllowed(actor: OrganizationActor) {
   );
 }
 
-function presentOfferListItem(offer: OfferWithAdvertiserRecord, eventCount: number) {
+function presentOfferListItem(actor: OrganizationActor, offer: OfferWithAdvertiserRecord, eventCount: number) {
   return {
     id: offer.id,
     advertiser: {
@@ -570,6 +599,11 @@ function presentOfferListItem(offer: OfferWithAdvertiserRecord, eventCount: numb
     },
     name: offer.name,
     tracking_slug: offer.tracking_slug,
+    profile: visibleProfile(actor, offer.profile),
+    category: offer.category,
+    goal_type: offer.goal_type,
+    external_source: offer.external_source,
+    external_campaign_id: offer.external_campaign_id,
     status: offer.status,
     event_count: eventCount,
     created_at: offer.created_at.toISOString(),
@@ -577,7 +611,7 @@ function presentOfferListItem(offer: OfferWithAdvertiserRecord, eventCount: numb
   };
 }
 
-function presentOffer(offer: OfferWithAdvertiserRecord, eventDefinitions: OfferEventDefinitionRecord[]) {
+function presentOffer(actor: OrganizationActor, offer: OfferWithAdvertiserRecord, eventDefinitions: OfferEventDefinitionRecord[]) {
   return {
     id: offer.id,
     advertiser: {
@@ -587,6 +621,13 @@ function presentOffer(offer: OfferWithAdvertiserRecord, eventDefinitions: OfferE
     name: offer.name,
     description: offer.description,
     tracking_slug: offer.tracking_slug,
+    profile: visibleProfile(actor, offer.profile),
+    category: offer.category,
+    goal_type: offer.goal_type,
+    external_source: offer.external_source,
+    external_campaign_id: offer.external_campaign_id,
+    preview_url: offer.preview_url,
+    traffic_restrictions: offer.traffic_restrictions,
     terms: offer.terms,
     start_at: offer.start_at ? offer.start_at.toISOString() : null,
     end_at: offer.end_at ? offer.end_at.toISOString() : null,
@@ -710,6 +751,13 @@ function buildOfferAuditState(
     name: string;
     description: string | null;
     tracking_slug: string | null;
+    profile: Profile;
+    category: string | null;
+    goal_type: string | null;
+    external_source: string | null;
+    external_campaign_id: string | null;
+    preview_url: string | null;
+    traffic_restrictions: string | null;
     terms: string | null;
     start_at: Date | null;
     end_at: Date | null;
@@ -729,6 +777,13 @@ function buildOfferAuditState(
     name: offer.name,
     description: offer.description,
     tracking_slug: offer.tracking_slug,
+    profile: offer.profile,
+    category: offer.category,
+    goal_type: offer.goal_type,
+    external_source: offer.external_source,
+    external_campaign_id: offer.external_campaign_id,
+    preview_url: offer.preview_url,
+    traffic_restrictions: offer.traffic_restrictions,
     terms: offer.terms,
     start_at: offer.start_at ? offer.start_at.toISOString() : null,
     end_at: offer.end_at ? offer.end_at.toISOString() : null,

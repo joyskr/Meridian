@@ -17,6 +17,12 @@ import {
   SearchX,
 } from 'lucide-react';
 import './directory.css';
+import {
+  DirectoryTools,
+  human,
+  type DataRow,
+  type Tools,
+} from './DirectoryTools';
 
 const sections = {
   Members: {
@@ -60,11 +66,14 @@ export type Editor = 'create' | 'detail' | 'tiers' | null;
 type Entry = {
   id: string;
   name: string;
+  data?: DataRow;
   info: string;
   extra: string;
+  keywords?: (string | null)[];
   status: string;
 };
 type Props = {
+  tools?: Tools;
   section: keyof typeof sections;
   entries: Entry[];
   loading: boolean;
@@ -82,6 +91,7 @@ type Props = {
 };
 
 export function Directory({
+  tools,
   section,
   entries,
   loading,
@@ -100,10 +110,27 @@ export function Directory({
   const [query, setQuery] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const { icon: Icon, title, description, columns, noun } = sections[section];
-  const matches = entries.filter((row) =>
-    [row.name, row.info, row.extra].some((value) =>
-      value.toLowerCase().includes(query.trim().toLowerCase())
-    )
+  const [selected, setSelected] = useState(['', '']);
+  const [advanced, setAdvanced] = useState(['tags', '']);
+  const titles = columns.map((label, i) =>
+    i && selected[i - 1] ? human(selected[i - 1]) : label
+  );
+  const matches = entries.filter(
+    (row) =>
+      (!advanced[1] ||
+        String(row.data?.[advanced[0]] ?? '')
+          .toLowerCase()
+          .includes(advanced[1].trim().toLowerCase())) &&
+      [
+        row.id,
+        row.name,
+        row.info,
+        row.extra,
+        String(row.data?.tags ?? ''),
+        ...(row.keywords ?? []),
+      ].some((value) =>
+        value?.toLowerCase().includes(query.trim().toLowerCase())
+      )
   );
   useEffect(() => {
     const el = dialog.current;
@@ -174,8 +201,21 @@ export function Directory({
             </label>
             {filter}
           </div>
+          {tools && (
+            <DirectoryTools
+              key={tools.organizationId}
+              tools={tools}
+              rows={matches.map((row) => row.data ?? {})}
+              canCreate={!!create}
+              disabled={busy || loading}
+              columns={selected}
+              setColumns={setSelected}
+              filter={advanced}
+              setFilter={setAdvanced}
+            />
+          )}
           <div className="dir-row dir-labels" aria-hidden="true">
-            {columns.map((c) => (
+            {titles.map((c) => (
               <span key={c}>{c}</span>
             ))}
             <span>Status</span>
@@ -220,15 +260,19 @@ export function Directory({
                   </i>
                   <span>{row.name}</span>
                 </strong>
-                {[row.info, row.extra].map((value, index) => (
-                  <span
-                    key={columns[index + 1]}
-                    className={value === '—' ? 'dir-missing' : undefined}
-                  >
-                    <span className="dir-caption">{columns[index + 1]}: </span>
-                    {value}
-                  </span>
-                ))}
+                {[row.info, row.extra]
+                  .map((v, i) =>
+                    selected[i] ? String(row.data?.[selected[i]] || '—') : v
+                  )
+                  .map((value, index) => (
+                    <span
+                      key={index}
+                      className={value === '—' ? 'dir-missing' : undefined}
+                    >
+                      <span className="dir-caption">{titles[index + 1]}: </span>
+                      {value}
+                    </span>
+                  ))}
                 <span className="dir-status" data-status={row.status}>
                   {row.status}
                 </span>

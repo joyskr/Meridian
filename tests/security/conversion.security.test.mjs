@@ -36,7 +36,7 @@ try {
     clickQuery: '?sub1=security-sub1'
   });
 
-  const created = await request(context.app).post('/conversions/ingest').send({
+  const created = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixtureA.key).send({
     advertiser_id: fixtureA.advertiser.id,
     event_type: 'sale',
     external_event_id: 'evt-security-1',
@@ -63,7 +63,7 @@ try {
 
   const conflict = await request(context.app).get(
     `/goal?advertiser_id=${fixtureB.advertiser.id}&event_type=sale&external_event_id=evt-security-2&click_id=${fixtureA.click.id}`
-  );
+  ).set('X-API-Key',fixtureB.key);
   assert.equal(conflict.status, 202);
   assert.equal(conflict.body.conversion.status, 'rejected');
   assert.equal(conflict.body.conversion.rejection_reason, 'attribution_conflict');

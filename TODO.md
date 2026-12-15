@@ -307,6 +307,13 @@
 - [x] Add daily dashboard metrics, period filters and agency shortcuts
 - [x] Refresh payouts, reports, billing, audit and internal operations for desktop and mobile
 - [x] Restrict the Internal navigation and console to platform administrators
+- [x] Show Organizations above Dashboard in workspace navigation
+- [x] Add optional partner and offer fields with validation, persistence and audit coverage
+- [x] Complete Phase 1 profile search and external campaign references
+- [x] Phase 1.1 advanced profiles, manager assignment, tags, filters, column controls, CSV tools and offer duplication
+- [x] Phase 2 tracking links, redirect macros, advertiser templates and authentication, publisher callbacks, delivery history and isolated simulator
+- [x] Partner integrations 2.1 and 2.2 — organization-managed callbacks, credential lifecycle, HMAC, replay prevention, IP restrictions and delivery controls
+- [x] Phase 2.3 — click and conversion signals, payout holds, review queue and audited decisions
 - [x] Refresh onboarding, team, advertiser, publisher, offer and assignment pages with responsive lists and editor panels
 - [x] Keep hooks consistent across login navigation and proxy session requests through the frontend origin
 - [x] Configure production CORS allowlist for `meridian.rovminds.com` and `track.meridian.rovminds.com`

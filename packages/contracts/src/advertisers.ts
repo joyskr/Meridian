@@ -6,6 +6,10 @@ export type Advertiser = {
   website_url: string | null;
   primary_contact_name: string | null;
   primary_contact_email: string | null;
+  profile: Record<string, string | null>;
+  billing_contact: string | null;
+  billing_email: string | null;
+  monthly_budget: string | null;
   notes: string | null;
   status: AdvertiserStatus;
   archived_at: string | null;
@@ -26,6 +30,10 @@ export type CreateAdvertiserRequest = {
   website_url: string | null;
   primary_contact_name: string | null;
   primary_contact_email: string | null;
+  profile?: Record<string, string | null>;
+  billing_contact?: string | null;
+  billing_email?: string | null;
+  monthly_budget?: string | null;
   notes: string | null;
 };
 
@@ -36,6 +44,10 @@ export type UpdateAdvertiserRequest = {
   website_url?: string | null;
   primary_contact_name?: string | null;
   primary_contact_email?: string | null;
+  profile?: Record<string, string | null>;
+  billing_contact?: string | null;
+  billing_email?: string | null;
+  monthly_budget?: string | null;
   notes?: string | null;
 };
 

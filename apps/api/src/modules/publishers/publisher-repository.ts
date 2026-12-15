@@ -1,3 +1,4 @@
+import { type Profile } from '../profile.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   PublisherRecord,
@@ -23,6 +24,9 @@ export class PublisherRepository {
     websiteUrl: string | null;
     primaryContactName: string | null;
     primaryContactEmail: string | null;
+    profile: Profile;
+    country: string | null;
+    timezone: string | null;
     notes: string | null;
     publisherTier: PublisherTier;
     publisherPostbackPercent: number;
@@ -39,11 +43,14 @@ export class PublisherRepository {
          notes,
          publisher_tier,
          publisher_postback_percent,
+         country,
+         timezone,
+         profile,
          status
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'active')
        RETURNING id, organization_id, name, normalized_name, website_url, primary_contact_name,
-         primary_contact_email, notes, publisher_tier, publisher_postback_percent,
+         primary_contact_email, notes, country, timezone, profile, publisher_tier, publisher_postback_percent,
          status, archived_at, created_at, updated_at`,
       [
         publisher.id,
@@ -55,7 +62,10 @@ export class PublisherRepository {
         publisher.primaryContactEmail,
         publisher.notes,
         publisher.publisherTier,
-        publisher.publisherPostbackPercent
+        publisher.publisherPostbackPercent,
+        publisher.country,
+        publisher.timezone,
+        JSON.stringify(publisher.profile)
       ]
     );
 
@@ -73,7 +83,7 @@ export class PublisherRepository {
 
     const result = await this.database.query<PublisherRecord>(
       `SELECT id, organization_id, name, normalized_name, website_url, primary_contact_name,
-          primary_contact_email, notes, publisher_tier, publisher_postback_percent,
+          primary_contact_email, notes, country, timezone, profile, publisher_tier, publisher_postback_percent,
           status, archived_at, created_at, updated_at
        FROM publishers
        WHERE organization_id = $1
@@ -88,7 +98,7 @@ export class PublisherRepository {
   async findPublisher(organizationId: string, publisherId: string) {
     const result = await this.database.query<PublisherRecord>(
       `SELECT id, organization_id, name, normalized_name, website_url, primary_contact_name,
-          primary_contact_email, notes, publisher_tier, publisher_postback_percent,
+          primary_contact_email, notes, country, timezone, profile, publisher_tier, publisher_postback_percent,
           status, archived_at, created_at, updated_at
        FROM publishers
        WHERE organization_id = $1
@@ -115,7 +125,7 @@ export class PublisherRepository {
 
     const result = await this.database.query<PublisherRecord>(
       `SELECT id, organization_id, name, normalized_name, website_url, primary_contact_name,
-          primary_contact_email, notes, publisher_tier, publisher_postback_percent,
+          primary_contact_email, notes, country, timezone, profile, publisher_tier, publisher_postback_percent,
           status, archived_at, created_at, updated_at
        FROM publishers
        WHERE organization_id = $1
@@ -136,6 +146,9 @@ export class PublisherRepository {
     websiteUrl: string | null;
     primaryContactName: string | null;
     primaryContactEmail: string | null;
+    profile: Profile;
+    country: string | null;
+    timezone: string | null;
     notes: string | null;
     publisherTier: PublisherTier;
     publisherPostbackPercent: number;
@@ -150,10 +163,13 @@ export class PublisherRepository {
            notes = $7,
            publisher_tier = $8,
            publisher_postback_percent = $9,
+           country = $10,
+           timezone = $11,
+           profile = $12,
            updated_at = NOW()
        WHERE id = $1
        RETURNING id, organization_id, name, normalized_name, website_url, primary_contact_name,
-         primary_contact_email, notes, publisher_tier, publisher_postback_percent,
+         primary_contact_email, notes, country, timezone, profile, publisher_tier, publisher_postback_percent,
          status, archived_at, created_at, updated_at`,
       [
         publisher.id,
@@ -164,7 +180,10 @@ export class PublisherRepository {
         publisher.primaryContactEmail,
         publisher.notes,
         publisher.publisherTier,
-        publisher.publisherPostbackPercent
+        publisher.publisherPostbackPercent,
+        publisher.country,
+        publisher.timezone,
+        JSON.stringify(publisher.profile)
       ]
     );
 
@@ -179,7 +198,7 @@ export class PublisherRepository {
            updated_at = NOW()
        WHERE id = $1
        RETURNING id, organization_id, name, normalized_name, website_url, primary_contact_name,
-         primary_contact_email, notes, publisher_tier, publisher_postback_percent,
+         primary_contact_email, notes, country, timezone, profile, publisher_tier, publisher_postback_percent,
          status, archived_at, created_at, updated_at`,
       [publisherId, status, archivedAt]
     );

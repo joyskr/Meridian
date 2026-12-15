@@ -9,7 +9,14 @@ try {
   const { agent } = await loginAgent(context, 'owner-advertiser-contract@example.com');
   await createOrganization(agent, 'Advertiser Contract Agency');
 
+  const details = {
+    billing_contact: 'Finance',
+    billing_email: 'finance@example.com',
+    monthly_budget: '530.25'
+  };
   const createResponse = await agent.post('/advertisers').send({
+    ...details,
+    profile: { tags: 'Partner' },
     name: 'Contract Advertiser',
     website_url: 'https://contract-advertiser.example',
     primary_contact_name: 'Contract Lead',
@@ -20,12 +27,16 @@ try {
   assert.deepEqual(Object.keys(createResponse.body).sort(), ['advertiser']);
   assert.deepEqual(Object.keys(createResponse.body.advertiser).sort(), [
     'archived_at',
+    'billing_contact',
+    'billing_email',
     'created_at',
     'id',
+    'monthly_budget',
     'name',
     'notes',
     'primary_contact_email',
     'primary_contact_name',
+    'profile',
     'status',
     'updated_at',
     'website_url'
@@ -36,12 +47,16 @@ try {
   assert.deepEqual(Object.keys(listResponse.body).sort(), ['advertisers']);
   assert.deepEqual(Object.keys(listResponse.body.advertisers[0]).sort(), [
     'archived_at',
+    'billing_contact',
+    'billing_email',
     'created_at',
     'id',
+    'monthly_budget',
     'name',
     'notes',
     'primary_contact_email',
     'primary_contact_name',
+    'profile',
     'status',
     'updated_at',
     'website_url'
@@ -54,6 +69,21 @@ try {
   const updateResponse = await agent.patch(`/advertisers/${createResponse.body.advertiser.id}`).send({
     notes: 'Updated contract notes'
   });
+  for (const [key, value] of Object.entries(details)) {
+    assert.equal(createResponse.body.advertiser[key], value);
+    assert.equal(detailResponse.body.advertiser[key], value);
+    assert.equal(updateResponse.body.advertiser[key], value);
+  }
+  const path = `/advertisers/${createResponse.body.advertiser.id}`;
+  assert.equal(updateResponse.body.advertiser.profile.tags, 'Partner');
+  assert.equal((await agent.patch(path).send({profile:{unknown:'value'}})).status,400);
+  assert.equal((await agent.patch(path).send({profile:{tags:null}})).status,200);
+  assert.equal((await agent.get(path)).body.advertiser.profile.tags,null);
+  const invalidField = await agent.patch(path).send({ monthly_budget: '-10' });
+  assert.equal(invalidField.status, 400);
+  const cleared = await agent.patch(path).send({ billing_contact: null });
+  assert.equal(cleared.status, 200);
+  assert.equal((await agent.get(path)).body.advertiser.billing_contact, null);
   assert.equal(updateResponse.status, 200);
   assert.deepEqual(Object.keys(updateResponse.body).sort(), ['advertiser']);
 

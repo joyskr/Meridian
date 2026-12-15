@@ -27,7 +27,7 @@ try {
     }
   });
 
-  const ingest = await request(context.app).post('/conversions/ingest').send({
+  const ingest = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'sale',
     external_event_id: 'evt-e2e-1',
@@ -36,7 +36,7 @@ try {
   assert.equal(ingest.status, 202);
   assert.equal(ingest.body.conversion.status, 'finalized');
 
-  const rejected = await request(context.app).post('/conversions/ingest').send({
+  const rejected = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'deposit',
     external_event_id: 'evt-e2e-2',

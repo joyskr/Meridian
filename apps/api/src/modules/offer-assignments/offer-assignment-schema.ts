@@ -1,3 +1,4 @@
+import {validTemplate} from '../tracking/templates.js';
 import { z } from 'zod';
 
 const payoutAmount = z
@@ -20,7 +21,7 @@ const payoutOverrideSchema = z.object({
 const redirectUrlSchema = z
   .string()
   .trim()
-  .url('Redirect URL must be a valid URL')
+  .url('Redirect URL must be a valid URL').refine(value=>validTemplate(value),'Use supported macros in query values only')
   .refine(
     (value) => value.startsWith('http://') || value.startsWith('https://'),
     'Redirect URL must use http or https'

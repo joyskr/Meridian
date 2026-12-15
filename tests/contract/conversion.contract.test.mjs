@@ -19,7 +19,7 @@ try {
     redirectUrl: 'https://publisher.example/conversion-contract'
   });
 
-  const ingest = await request(context.app).post('/conversions/ingest').send({
+  const ingest = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'sale',
     external_event_id: 'evt-contract-1',
@@ -119,7 +119,7 @@ try {
   assert.equal(reprocess.status, 200);
   assert.deepEqual(Object.keys(reprocess.body).sort(), ['conversion']);
 
-  const malformed = await request(context.app).post('/conversions/ingest').send({
+  const malformed = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'bad-type!',
     click_id: fixture.click.id

@@ -1,3 +1,4 @@
+import { visibleProfile, type Profile } from '../profile.js';
 import { AppError } from '../../platform/http/shared-error.js';
 import { createPublicId } from '../../platform/security/ids.js';
 import type { OrganizationActor } from '../memberships/membership-types.js';
@@ -11,7 +12,7 @@ export class PublisherService {
     const publishers = await this.repository.listPublishers(actor.organizationId, status);
 
     return {
-      publishers: publishers.map(presentPublisher)
+      publishers: publishers.map(row => presentPublisher(actor, row))
     };
   }
 
@@ -19,7 +20,7 @@ export class PublisherService {
     const publisher = await this.requirePublisher(actor.organizationId, publisherId);
 
     return {
-      publisher: presentPublisher(publisher)
+      publisher: presentPublisher(actor, publisher)
     };
   }
 
@@ -30,6 +31,9 @@ export class PublisherService {
       websiteUrl: string | null;
       primaryContactName: string | null;
       primaryContactEmail: string | null;
+      profile?: Profile;
+      country: string | null;
+      timezone: string | null;
       notes: string | null;
       publisherTier: PublisherTier | null;
       publisherPostbackPercent: number | null;
@@ -50,6 +54,9 @@ export class PublisherService {
         websiteUrl: normalizeNullable(input.websiteUrl),
         primaryContactName: normalizeNullable(input.primaryContactName),
         primaryContactEmail: normalizeEmail(input.primaryContactEmail),
+        profile: input.profile ?? {},
+        country: input.country,
+        timezone: input.timezone,
         notes: normalizeNullable(input.notes),
         publisherTier: input.publisherTier ?? 'tier_1',
         publisherPostbackPercent: input.publisherPostbackPercent ?? 100
@@ -77,7 +84,7 @@ export class PublisherService {
     });
 
     return {
-      publisher: presentPublisher(publisher)
+      publisher: presentPublisher(actor, publisher)
     };
   }
 
@@ -89,6 +96,9 @@ export class PublisherService {
       websiteUrl?: string | null;
       primaryContactName?: string | null;
       primaryContactEmail?: string | null;
+      profile?: Profile;
+      country?: string | null;
+      timezone?: string | null;
       notes?: string | null;
       publisherTier?: PublisherTier | null;
       publisherPostbackPercent?: number | null;
@@ -126,6 +136,9 @@ export class PublisherService {
           input.primaryContactEmail !== undefined
             ? normalizeEmail(input.primaryContactEmail)
             : publisher.primary_contact_email,
+        profile: { ...publisher.profile, ...input.profile },
+        country: input.country !== undefined ? input.country : publisher.country,
+        timezone: input.timezone !== undefined ? input.timezone : publisher.timezone,
         notes: input.notes !== undefined ? normalizeNullable(input.notes) : publisher.notes,
         publisherTier:
           input.publisherTier !== undefined && input.publisherTier !== null
@@ -168,7 +181,7 @@ export class PublisherService {
     }
 
     return {
-      publisher: presentPublisher(updatedPublisher)
+      publisher: presentPublisher(actor, updatedPublisher)
     };
   }
 
@@ -179,7 +192,7 @@ export class PublisherService {
 
     if (publisher.status === 'archived') {
       return {
-        publisher: presentPublisher(publisher)
+        publisher: presentPublisher(actor, publisher)
       };
     }
 
@@ -216,7 +229,7 @@ export class PublisherService {
     }
 
     return {
-      publisher: presentPublisher(archivedPublisher)
+      publisher: presentPublisher(actor, archivedPublisher)
     };
   }
 
@@ -227,7 +240,7 @@ export class PublisherService {
 
     if (publisher.status === 'active') {
       return {
-        publisher: presentPublisher(publisher)
+        publisher: presentPublisher(actor, publisher)
       };
     }
 
@@ -266,7 +279,7 @@ export class PublisherService {
     }
 
     return {
-      publisher: presentPublisher(restoredPublisher)
+      publisher: presentPublisher(actor, restoredPublisher)
     };
   }
 
@@ -380,13 +393,16 @@ function ensurePublisherControlEditAllowed(
   ensurePublisherControlAdmin(actor);
 }
 
-function presentPublisher(publisher: PublisherRecord) {
+function presentPublisher(actor: OrganizationActor, publisher: PublisherRecord) {
   return {
     id: publisher.id,
     name: publisher.name,
     website_url: publisher.website_url,
     primary_contact_name: publisher.primary_contact_name,
     primary_contact_email: publisher.primary_contact_email,
+    profile: visibleProfile(actor, publisher.profile),
+    country: publisher.country,
+    timezone: publisher.timezone,
     notes: publisher.notes,
     publisher_tier: publisher.publisher_tier,
     publisher_postback_percent: publisher.publisher_postback_percent,
@@ -422,6 +438,9 @@ function buildPublisherAuditState(publisher: PublisherRecord) {
     website_url: publisher.website_url,
     primary_contact_name: publisher.primary_contact_name,
     primary_contact_email: publisher.primary_contact_email,
+    profile: publisher.profile,
+    country: publisher.country,
+    timezone: publisher.timezone,
     notes: publisher.notes,
     publisher_tier: publisher.publisher_tier,
     publisher_postback_percent: publisher.publisher_postback_percent,

@@ -1,5 +1,6 @@
 'use client';
 
+import { TrackingTools } from './TrackingTools';
 import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
@@ -374,7 +375,15 @@ export function OfferAssignmentsClient() {
                   {selectedAssignment.assignment.effective_postback_percent}%
                 </p>
               </div>
-
+              {canManageAssignments && (
+                <TrackingTools
+                  key={
+                    selectedAssignment.assignment.id +
+                    selectedAssignment.assignment.updated_at
+                  }
+                  assignment={selectedAssignment.assignment}
+                />
+              )}{' '}
               {canManageAssignments ? (
                 <>
                   <form
@@ -583,9 +592,14 @@ function AssignmentFormFields({
           value={form.redirect_url}
           disabled={disabled}
           onChange={(event) => updateField('redirect_url', event.target.value)}
-          placeholder="https://publisher.example/landing"
+          placeholder="https://shop.example/landing?cid={click_id}"
           required
         />
+        <small className="macroGuide">
+          {
+            'Example: https://shop.example/?cid={click_id}&ref={sub1}. Query values support {click_id}, {sub1}–{sub5}, {offer_id}, {assignment_id}, {publisher_id}, {advertiser_id} and UTM fields such as {utm_source}.'
+          }
+        </small>
       </label>
 
       <div className="panel-grid">
@@ -730,7 +744,7 @@ function toAssignmentForm(assignment: OfferAssignment): AssignmentFormState {
       assignment.payout_overrides.length > 0
         ? assignment.payout_overrides.map((override) => ({
             event_code: override.event_code,
-            publisher_payout_amount: override.publisher_payout_amount,
+            publisher_payout_amount: String(override.publisher_payout_amount),
           }))
         : [{ ...EMPTY_OVERRIDE }],
   };

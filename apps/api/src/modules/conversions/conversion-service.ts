@@ -140,6 +140,7 @@ export class ConversionService {
         );
       }
 
+      await repository.enqueue(finalized);
       return {
         outcome: 'created' as const,
         conversion: presentPublicConversion(finalized)
@@ -332,6 +333,7 @@ export class ConversionService {
         );
       }
 
+      if(existing.status==='rejected') await repository.enqueue(finalized);
       await repository.createAuditLog({
         id: createPublicId('aud'),
         organizationId: actor.organizationId,
@@ -577,7 +579,7 @@ function toAttributionFieldName(field: 'sub1' | 'sub2' | 'sub3' | 'sub4' | 'sub5
   }
 }
 
-function buildFinalizedSnapshot(
+export function buildFinalizedSnapshot(
   conversionId: string,
   context: ConversionFinalizationContextRecord,
   eventDefinition: ConversionOfferEventDefinitionRecord

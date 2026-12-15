@@ -1,0 +1,66 @@
+.trackingTools {
+  display: grid;
+  gap: 14px;
+  border: 1px solid #dde3fa;
+  background: #f8f9ff;
+  border-radius: 13px;
+  padding: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.trackingTools h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 650 16px system-ui;
+  color: #273365;
+  margin: 0;
+}
+.trackingTools details {
+  border-top: 1px solid #dfe4f1;
+  padding-top: 12px;
+  min-width: 0;
+}
+.trackingTools summary {
+  cursor: pointer;
+  font: 600 13px system-ui;
+  color: #3546ce;
+}
+.trackingTools details[open] > * + * {
+  display: block;
+  margin-top: 12px;
+}
+.trackingTools details[open] > .panel-grid,
+.trackingTools details[open] > label.form-field {
+  display: grid;
+}
+.trackingTools code {
+  background: white;
+  padding: 9px;
+  border: 1px solid #dfe4f1;
+  border-radius: 8px;
+  display: block;
+  white-space: pre-wrap;
+  font: 12px/1.6 monospace;
+  user-select: all;
+  margin: 8px 0;
+}
+.trackingTools p,
+.trackingTools small,
+.macroGuide {
+  font: 13px/1.55 system-ui;
+  color: #53617a;
+  overflow-wrap: anywhere;
+}
+.trackingTools p[role='alert'] {
+  color: #a12c36;
+}
+.trackingTools p[role='status'] {
+  color: #126357;
+}
+.trackingTools .simulation {
+  padding: 12px;
+  border-radius: 10px;
+  background: #e9f6f3;
+}

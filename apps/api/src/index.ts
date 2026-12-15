@@ -14,6 +14,18 @@ async function bootstrap() {
     const runtime = await createRuntime();
     const app = createApp(runtime);
 
+    let draining = false;
+    setInterval(async () => {
+      if (draining) return;
+      draining = true;
+      try {
+        await runtime.integrations.drain();
+      } catch {
+        logger.error('callback_worker_failed', {});
+      } finally {
+        draining = false;
+      }
+    }, 5000).unref();
     app.listen(runtime.config.apiPort, () => {
       logger.info('server_started', { port: runtime.config.apiPort });
     });
@@ -21,7 +33,7 @@ async function bootstrap() {
     const bootError = error instanceof Error ? error : new Error(String(error));
     logger.error('server_boot_failed', {
       message: bootError.message,
-      stack: bootError.stack
+      stack: bootError.stack,
     });
     throw bootError;
   }
@@ -30,7 +42,7 @@ async function bootstrap() {
 bootstrap().catch((error: Error) => {
   logger.error('server_boot_failed', {
     message: error.message,
-    stack: error.stack
+    stack: error.stack,
   });
   process.exitCode = 1;
 });

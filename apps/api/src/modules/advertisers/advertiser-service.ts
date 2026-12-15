@@ -1,3 +1,5 @@
+import {generateSecret,digest} from '../tracking/postbacks.js';
+import { visibleProfile, type Profile } from '../profile.js';
 import { AppError } from '../../platform/http/shared-error.js';
 import { createPublicId } from '../../platform/security/ids.js';
 import type { OrganizationActor } from '../memberships/membership-types.js';
@@ -11,7 +13,7 @@ export class AdvertiserService {
     const advertisers = await this.repository.listAdvertisers(actor.organizationId, status);
 
     return {
-      advertisers: advertisers.map(presentAdvertiser)
+      advertisers: advertisers.map(row => presentAdvertiser(actor, row))
     };
   }
 
@@ -19,7 +21,7 @@ export class AdvertiserService {
     const advertiser = await this.requireAdvertiser(actor.organizationId, advertiserId);
 
     return {
-      advertiser: presentAdvertiser(advertiser)
+      advertiser: presentAdvertiser(actor, advertiser)
     };
   }
 
@@ -30,6 +32,10 @@ export class AdvertiserService {
       websiteUrl: string | null;
       primaryContactName: string | null;
       primaryContactEmail: string | null;
+      profile?: Profile;
+      billing_contact: string | null;
+      billing_email: string | null;
+      monthly_budget: string | null;
       notes: string | null;
     }
   ) {
@@ -38,6 +44,7 @@ export class AdvertiserService {
     const name = normalizeName(input.name);
     await this.ensureActiveNameAvailable(actor.organizationId, name);
 
+    const secret=generateSecret();
     const advertiser = await this.repository.withTransaction(async (repository) => {
       const createdAdvertiser = await repository.createAdvertiser({
         id: createPublicId('adv'),
@@ -47,9 +54,14 @@ export class AdvertiserService {
         websiteUrl: normalizeNullable(input.websiteUrl),
         primaryContactName: normalizeNullable(input.primaryContactName),
         primaryContactEmail: normalizeEmail(input.primaryContactEmail),
+        profile: input.profile ?? {},
+        billing_contact: input.billing_contact,
+        billing_email: input.billing_email,
+        monthly_budget: input.monthly_budget,
         notes: normalizeNullable(input.notes)
       });
 
+      await repository.provision(createdAdvertiser.id,digest(secret));
       await repository.createAuditLog({
         id: createPublicId('aud'),
         organizationId: actor.organizationId,
@@ -71,7 +83,7 @@ export class AdvertiserService {
     });
 
     return {
-      advertiser: presentAdvertiser(advertiser)
+      postback_key: ["owner","admin"].includes(actor.membership.role)?secret:undefined, advertiser: presentAdvertiser(actor, advertiser)
     };
   }
 
@@ -83,6 +95,10 @@ export class AdvertiserService {
       websiteUrl?: string | null;
       primaryContactName?: string | null;
       primaryContactEmail?: string | null;
+      profile?: Profile;
+      billing_contact?: string | null;
+      billing_email?: string | null;
+      monthly_budget?: string | null;
       notes?: string | null;
     }
   ) {
@@ -117,6 +133,10 @@ export class AdvertiserService {
           input.primaryContactEmail !== undefined
             ? normalizeEmail(input.primaryContactEmail)
             : advertiser.primary_contact_email,
+        profile: { ...advertiser.profile, ...input.profile },
+        billing_contact: input.billing_contact !== undefined ? input.billing_contact : advertiser.billing_contact,
+        billing_email: input.billing_email !== undefined ? input.billing_email : advertiser.billing_email,
+        monthly_budget: input.monthly_budget !== undefined ? input.monthly_budget : advertiser.monthly_budget,
         notes: input.notes !== undefined ? normalizeNullable(input.notes) : advertiser.notes
       };
 
@@ -148,7 +168,7 @@ export class AdvertiserService {
     }
 
     return {
-      advertiser: presentAdvertiser(updatedAdvertiser)
+      advertiser: presentAdvertiser(actor, updatedAdvertiser)
     };
   }
 
@@ -159,7 +179,7 @@ export class AdvertiserService {
 
     if (advertiser.status === 'archived') {
       return {
-        advertiser: presentAdvertiser(advertiser)
+        advertiser: presentAdvertiser(actor, advertiser)
       };
     }
 
@@ -196,7 +216,7 @@ export class AdvertiserService {
     }
 
     return {
-      advertiser: presentAdvertiser(archivedAdvertiser)
+      advertiser: presentAdvertiser(actor, archivedAdvertiser)
     };
   }
 
@@ -207,7 +227,7 @@ export class AdvertiserService {
 
     if (advertiser.status === 'active') {
       return {
-        advertiser: presentAdvertiser(advertiser)
+        advertiser: presentAdvertiser(actor, advertiser)
       };
     }
 
@@ -246,7 +266,7 @@ export class AdvertiserService {
     }
 
     return {
-      advertiser: presentAdvertiser(restoredAdvertiser)
+      advertiser: presentAdvertiser(actor, restoredAdvertiser)
     };
   }
 
@@ -295,13 +315,17 @@ function ensureAdvertiserWriteAllowed(actor: OrganizationActor) {
   );
 }
 
-function presentAdvertiser(advertiser: AdvertiserRecord) {
+function presentAdvertiser(actor: OrganizationActor, advertiser: AdvertiserRecord) {
   return {
     id: advertiser.id,
     name: advertiser.name,
     website_url: advertiser.website_url,
     primary_contact_name: advertiser.primary_contact_name,
     primary_contact_email: advertiser.primary_contact_email,
+    profile: visibleProfile(actor, advertiser.profile),
+    billing_contact: advertiser.billing_contact,
+    billing_email: advertiser.billing_email,
+    monthly_budget: advertiser.monthly_budget == null ? null : Number(advertiser.monthly_budget).toFixed(2),
     notes: advertiser.notes,
     status: advertiser.status,
     archived_at: advertiser.archived_at ? advertiser.archived_at.toISOString() : null,
@@ -316,6 +340,10 @@ function buildAdvertiserAuditState(advertiser: AdvertiserRecord) {
     website_url: advertiser.website_url,
     primary_contact_name: advertiser.primary_contact_name,
     primary_contact_email: advertiser.primary_contact_email,
+    profile: advertiser.profile,
+    billing_contact: advertiser.billing_contact,
+    billing_email: advertiser.billing_email,
+    monthly_budget: advertiser.monthly_budget == null ? null : Number(advertiser.monthly_budget).toFixed(2),
     notes: advertiser.notes,
     status: advertiser.status,
     archived_at: advertiser.archived_at ? advertiser.archived_at.toISOString() : null

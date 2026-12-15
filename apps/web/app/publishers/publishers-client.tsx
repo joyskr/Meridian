@@ -1,5 +1,11 @@
 'use client';
 
+import { PartnerIntegration } from '../../components/PartnerIntegration';
+import {
+  ProfileFields,
+  RecordSummary,
+  type Profile,
+} from '../../components/Profiles';
 import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
@@ -14,10 +20,13 @@ import type {
 import { apiFetch, getErrorMessage } from '../../lib/api';
 
 type PublisherFormState = {
+  profile: Profile;
   name: string;
   website_url: string;
   primary_contact_name: string;
   primary_contact_email: string;
+  country: string;
+  timezone: string;
   notes: string;
   publisher_tier: 'tier_1' | 'tier_2' | 'tier_3' | 'tier_4';
   publisher_postback_percent: string;
@@ -31,10 +40,13 @@ type TierSettingsFormState = {
 };
 
 const EMPTY_FORM: PublisherFormState = {
+  profile: {},
   name: '',
   website_url: '',
   primary_contact_name: '',
   primary_contact_email: '',
+  country: '',
+  timezone: '',
   notes: '',
   publisher_tier: 'tier_1',
   publisher_postback_percent: '100',
@@ -277,6 +289,7 @@ export function PublishersClient() {
   }
 
   const currentRole = currentOrganization?.membership?.role ?? null;
+  const admin = currentRole === 'owner' || currentRole === 'admin';
   const canManagePublishers =
     currentRole === 'owner' ||
     currentRole === 'admin' ||
@@ -287,9 +300,17 @@ export function PublishersClient() {
   return (
     <Directory
       section="Publishers"
+      tools={{
+        kind: 'Publishers',
+        admin,
+        organizationId: currentOrganization?.organization?.id ?? '',
+        refresh: () => loadPublisherState('all'),
+      }}
       entries={publishers.map((r) => ({
         id: r.id,
         name: r.name,
+        data: { ...r, ...r.profile },
+        keywords: [r.country, r.timezone, r.website_url],
         info: r.primary_contact_email || '—',
         extra: r.publisher_tier.replace('tier_', 'Tier '),
         status: r.status,
@@ -339,6 +360,7 @@ export function PublishersClient() {
                 onSubmit={(event) => void handleCreatePublisher(event)}
               >
                 <PublisherFormFields
+                  admin={admin}
                   form={createForm}
                   disabled={submitting}
                   canManagePublisherControls={canManagePublisherControls}
@@ -415,6 +437,31 @@ export function PublishersClient() {
                 <p>
                   <strong>Name:</strong> {selectedPublisher.publisher.name}
                 </p>
+                {currentRole && currentRole !== 'viewer' && (
+                  <PartnerIntegration
+                    kind="publishers"
+                    key={selectedPublisher.publisher.id}
+                    id={selectedPublisher.publisher.id}
+                    role={currentRole}
+                  />
+                )}
+                <RecordSummary
+                  kind="Publishers"
+                  id={selectedPublisher.publisher.id}
+                  profile={selectedPublisher.publisher.profile ?? {}}
+                />
+                {selectedPublisher.publisher.country && (
+                  <p>
+                    <strong>Country: </strong>
+                    {selectedPublisher.publisher.country}
+                  </p>
+                )}
+                {selectedPublisher.publisher.timezone && (
+                  <p>
+                    <strong>Time zone: </strong>
+                    {selectedPublisher.publisher.timezone}
+                  </p>
+                )}
                 <p>
                   <strong>Status:</strong> {selectedPublisher.publisher.status}
                 </p>
@@ -431,6 +478,7 @@ export function PublishersClient() {
                     onSubmit={(event) => void handleUpdatePublisher(event)}
                   >
                     <PublisherFormFields
+                      admin={admin}
                       form={editForm}
                       disabled={submitting}
                       canManagePublisherControls={canManagePublisherControls}
@@ -478,11 +526,13 @@ export function PublishersClient() {
 }
 
 function PublisherFormFields({
+  admin,
   form,
   disabled,
   canManagePublisherControls,
   onChange,
 }: {
+  admin: boolean;
   form: PublisherFormState;
   disabled: boolean;
   canManagePublisherControls: boolean;
@@ -543,6 +593,41 @@ function PublisherFormFields({
           placeholder="publisher@example.com"
         />
       </label>
+      <fieldset className="campaignFields">
+        <legend>Location</legend>
+        <label className="form-field">
+          <span>Country</span>
+          <input
+            className="text-input"
+            maxLength={160}
+            autoComplete="country-name"
+            list="country-options"
+            value={form.country}
+            disabled={disabled}
+            placeholder="India"
+            onChange={(event) => updateField('country', event.target.value)}
+          />
+        </label>
+        <label className="form-field">
+          <span>Time zone</span>
+          <input
+            className="text-input"
+            list="publisher-zones"
+            maxLength={80}
+            value={form.timezone}
+            disabled={disabled}
+            placeholder="Asia/Kolkata"
+            onChange={(event) => updateField('timezone', event.target.value)}
+          />
+        </label>
+        <datalist id="publisher-zones">
+          <option value="UTC" />
+          {Intl.supportedValuesOf?.('timeZone').map((zone) => (
+            <option key={zone} value={zone} />
+          ))}
+        </datalist>
+        <small>Reports continue to use UTC.</small>
+      </fieldset>
       <label className="form-field">
         <span>Notes</span>
         <textarea
@@ -590,6 +675,13 @@ function PublisherFormFields({
           </label>
         </div>
       ) : null}
+      <ProfileFields
+        kind="Publishers"
+        admin={admin}
+        profile={form.profile}
+        disabled={disabled}
+        onChange={(v) => updateField('profile', v)}
+      />
     </>
   );
 }
@@ -599,10 +691,13 @@ function toRequestPayload(
   includeControls: boolean
 ): CreatePublisherRequest | UpdatePublisherRequest {
   const payload: CreatePublisherRequest | UpdatePublisherRequest = {
+    profile: form.profile,
     name: form.name,
     website_url: emptyToNull(form.website_url),
     primary_contact_name: emptyToNull(form.primary_contact_name),
     primary_contact_email: emptyToNull(form.primary_contact_email),
+    country: emptyToNull(form.country),
+    timezone: emptyToNull(form.timezone),
     notes: emptyToNull(form.notes),
   };
 
@@ -618,10 +713,13 @@ function toRequestPayload(
 
 function toFormState(publisher: Publisher): PublisherFormState {
   return {
+    profile: publisher.profile ?? {},
     name: publisher.name,
     website_url: publisher.website_url ?? '',
     primary_contact_name: publisher.primary_contact_name ?? '',
     primary_contact_email: publisher.primary_contact_email ?? '',
+    country: publisher.country ?? '',
+    timezone: publisher.timezone ?? '',
     notes: publisher.notes ?? '',
     publisher_tier: publisher.publisher_tier,
     publisher_postback_percent: publisher.publisher_postback_percent.toString(),

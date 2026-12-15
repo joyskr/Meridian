@@ -1,3 +1,5 @@
+import { assessConversion } from '../tracking/traffic-review.js';
+import {enqueueCallback} from '../tracking/callbacks.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   ConversionAdvertiserSourceRecord,
@@ -20,6 +22,8 @@ export class ConversionRepository {
       callback(new ConversionRepository(transactionalDatabase(client)))
     );
   }
+
+  async enqueue(row:ConversionRecord){await assessConversion(this.database,row);return enqueueCallback(this.database,row)}
 
   async findAdvertiserSource(advertiserId: string) {
     const result = await this.database.query<ConversionAdvertiserSourceRecord>(

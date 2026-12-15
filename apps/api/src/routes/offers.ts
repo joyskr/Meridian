@@ -1,3 +1,4 @@
+import { validateProfile, checkImportOrganization } from '../modules/profile.js';
 import { Router } from 'express';
 import type { RuntimeConfig } from '../platform/config/env.js';
 import type { AuthService } from '../modules/auth/auth-service.js';
@@ -35,12 +36,21 @@ export function createOffersRouter({
       const actor = await requireAuthenticatedActor(request, authService, config);
       const organizationActor = await membershipService.requireOrganizationActor(actor);
       await requireOrganizationWriteEntitlement(organizationActor, billingService);
+      checkImportOrganization(organizationActor, request.body);
       const body = parseBody(createOfferSchema, request.body);
+      await validateProfile(organizationActor, membershipService, body.profile);
       const result = await offerService.createOffer(organizationActor, {
         advertiserId: body.advertiser_id,
         name: body.name,
         description: body.description ?? null,
         trackingSlug: body.tracking_slug ?? null,
+        profile: body.profile,
+        category: body.category ?? null,
+        goal_type: body.goal_type ?? null,
+        external_source: body.external_source ?? null,
+        external_campaign_id: body.external_campaign_id ?? null,
+        preview_url: body.preview_url ?? null,
+        traffic_restrictions: body.traffic_restrictions ?? null,
         terms: body.terms ?? null,
         startAt: body.start_at ?? null,
         endAt: body.end_at ?? null,
@@ -91,11 +101,19 @@ export function createOffersRouter({
       const organizationActor = await membershipService.requireOrganizationActor(actor);
       await requireOrganizationWriteEntitlement(organizationActor, billingService);
       const body = parseBody(updateOfferSchema, request.body);
+      await validateProfile(organizationActor, membershipService, body.profile);
       const result = await offerService.updateOffer(organizationActor, request.params.offerId, {
         advertiserId: body.advertiser_id,
         name: body.name,
         description: body.description,
         trackingSlug: body.tracking_slug,
+        profile: body.profile,
+        category: body.category,
+        goal_type: body.goal_type,
+        external_source: body.external_source,
+        external_campaign_id: body.external_campaign_id,
+        preview_url: body.preview_url,
+        traffic_restrictions: body.traffic_restrictions,
         terms: body.terms,
         startAt: body.start_at,
         endAt: body.end_at,

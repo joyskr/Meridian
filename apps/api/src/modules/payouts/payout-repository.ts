@@ -39,11 +39,12 @@ export class PayoutRepository {
           offers.name AS offer_name,
           publishers.name AS publisher_name
        FROM conversions
+       LEFT JOIN traffic_reviews ON traffic_reviews.conversion_id=conversions.id
        INNER JOIN advertisers ON advertisers.id = conversions.advertiser_id
        INNER JOIN offers ON offers.id = conversions.offer_id
        INNER JOIN publishers ON publishers.id = conversions.publisher_id
        WHERE conversions.organization_id = $1
-         AND conversions.status = 'finalized'
+         AND conversions.status = 'finalized' AND (traffic_reviews.state IS NULL OR traffic_reviews.state IN ('watch','released'))
        ORDER BY conversions.finalized_at ASC, conversions.id ASC`,
       [organizationId]
     );

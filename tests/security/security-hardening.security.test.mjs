@@ -31,7 +31,7 @@ try {
     offerName: 'Security Hardening Offer'
   });
 
-  const publicIngestExempt = await request(context.app).post('/conversions/ingest').send({
+  const publicIngestExempt = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'sale',
     external_event_id: 'sec-hardening-evt-001',

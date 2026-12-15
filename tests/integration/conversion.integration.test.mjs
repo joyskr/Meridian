@@ -30,7 +30,7 @@ try {
     assignmentPostbackPercent: 80
   });
 
-  const created = await request(context.app).post('/conversions/ingest').send({
+  const created = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'sale',
     external_event_id: 'evt-integration-1',
@@ -49,25 +49,25 @@ try {
 
   const duplicate = await request(context.app).get(
     `/goal?advertiser_id=${fixture.advertiser.id}&event_type=sale&external_event_id=evt-integration-1&sub1=integration-sub1`
-  );
+  ).set('X-API-Key',fixture.key);
   assert.equal(duplicate.status, 200);
   assert.equal(duplicate.body.outcome, 'duplicate');
   assert.equal(duplicate.body.conversion.id, created.body.conversion.id);
 
   const gpixel = await request(context.app).get(
     `/gpixel?advertiser_id=${fixture.advertiser.id}&event_type=sale&external_event_id=evt-integration-2&sub1=integration-sub1`
-  );
+  ).set('X-API-Key',fixture.key);
   assert.equal(gpixel.status, 202);
   assert.equal(gpixel.body.conversion.status, 'finalized');
 
   const goalIdempotent = await request(context.app).get(
     `/goal?advertiser_id=${fixture.advertiser.id}&event_type=sale&idempotency_key=idemp-integration-3&sub1=integration-sub1`
-  );
+  ).set('X-API-Key',fixture.key);
   assert.equal(goalIdempotent.status, 202);
   assert.equal(goalIdempotent.body.conversion.status, 'finalized');
   assert.equal(goalIdempotent.body.conversion.source_surface, 'goal');
 
-  const clickNotFound = await request(context.app).post('/conversions/ingest').send({
+  const clickNotFound = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'sale',
     external_event_id: 'evt-integration-3',
@@ -77,7 +77,7 @@ try {
   assert.equal(clickNotFound.body.conversion.status, 'rejected');
   assert.equal(clickNotFound.body.conversion.rejection_reason, 'click_not_found');
 
-  const unknownEvent = await request(context.app).post('/conversions/ingest').send({
+  const unknownEvent = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'deposit',
     external_event_id: 'evt-integration-4',
@@ -87,7 +87,7 @@ try {
   assert.equal(unknownEvent.body.conversion.status, 'rejected');
   assert.equal(unknownEvent.body.conversion.rejection_reason, 'unknown_event_type');
 
-  const attributionConflict = await request(context.app).post('/conversions/ingest').send({
+  const attributionConflict = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'sale',
     external_event_id: 'evt-integration-5',
@@ -98,7 +98,7 @@ try {
   assert.equal(attributionConflict.body.conversion.status, 'rejected');
   assert.equal(attributionConflict.body.conversion.rejection_reason, 'attribution_conflict');
 
-  const invalidPayload = await request(context.app).post('/conversions/ingest').send({
+  const invalidPayload = await request(context.app).post('/conversions/ingest').set('X-API-Key',fixture.key).send({
     advertiser_id: fixture.advertiser.id,
     event_type: 'sale'
   });

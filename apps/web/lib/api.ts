@@ -7,6 +7,7 @@ export function getApiBaseUrl() {
 type ErrorResponse = {
   error?: {
     message?: string;
+    details?: { issues?: Array<{ path: string; message: string }> };
   };
 };
 
@@ -22,6 +23,10 @@ export async function apiFetch<T>(path: string, init?: RequestInit) {
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ErrorResponse | null;
+    const issue = body?.error?.details?.issues?.[0];
+    if (issue?.path && issue.message) {
+      throw new Error(issue.path.replace(/^profile\./, '').replaceAll('_', ' ') + ' — ' + issue.message);
+    }
     throw new Error(body?.error?.message ?? `Request failed with status ${response.status}`);
   }
 

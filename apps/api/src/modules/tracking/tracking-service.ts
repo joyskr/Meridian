@@ -1,3 +1,4 @@
+import {clickValues,expand} from './templates.js';
 import { AppError } from '../../platform/http/shared-error.js';
 import { createHash } from 'node:crypto';
 import { createPublicId } from '../../platform/security/ids.js';
@@ -34,8 +35,10 @@ export class TrackingService {
     const resolution = await this.repository.findTrackingAssignmentByToken(trackingToken);
     ensureTrackingResolutionAvailable(resolution);
 
+    const id=createPublicId('clk');
+    const redirectUrl=expand(resolution.redirect_url,clickValues(resolution,id,requestContext.attribution));
     const click = await this.repository.createClick({
-      id: createPublicId('clk'),
+      id,
       organizationId: resolution.organization_id,
       assignmentId: resolution.assignment_id,
       offerId: resolution.offer_id,
@@ -43,7 +46,7 @@ export class TrackingService {
       advertiserId: resolution.advertiser_id,
       trackingTokenHash: hashOpaqueToken(trackingToken, this.config.sessionSecret),
       trackingResolutionStatus: 'accepted',
-      resolvedRedirectUrl: resolution.redirect_url as string,
+      resolvedRedirectUrl: redirectUrl,
       requestIpHash: hashIpAddress(requestContext.ipAddress, this.config.sessionSecret),
       attribution: requestContext.attribution,
       requestUserAgent: requestContext.userAgent,
@@ -54,7 +57,7 @@ export class TrackingService {
 
     return {
       click,
-      redirectUrl: resolution.redirect_url as string
+      redirectUrl
     };
   }
 
@@ -102,7 +105,7 @@ function validateTrackingToken(trackingToken: string) {
   }
 }
 
-function ensureTrackingResolutionAvailable(
+export function ensureTrackingResolutionAvailable(
   resolution: TrackingAssignmentResolutionRecord | null
 ): asserts resolution is TrackingAssignmentResolutionRecord & { redirect_url: string } {
   if (

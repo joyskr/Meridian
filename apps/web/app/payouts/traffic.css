@@ -1,0 +1,72 @@
+.finance .traffic {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.trafficHead,
+.trafficTabs,
+.traffic form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.trafficHead {
+  justify-content: space-between;
+}
+.traffic button {
+  border: 1px solid #d5dded;
+  background: white;
+  color: #334465;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.traffic button:hover {
+  background: #edf3ff;
+}
+.traffic button[aria-pressed='true'],
+.traffic button[value='released'] {
+  background: #254fba;
+  color: white;
+  border-color: #254fba;
+}
+.traffic button[value='excluded'],
+.traffic [role='alert'] {
+  color: #a52929;
+}
+.traffic button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.traffic article {
+  display: grid;
+  gap: 10px;
+  padding: 16px 0 4px;
+  border-top: 1px solid #e5eaf3;
+  font-size: 14px;
+}
+.traffic article small,
+.traffic details {
+  color: #566581;
+  font-size: 13px;
+}
+.traffic summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.trafficTabs span {
+  background: #fff2d9;
+  color: #83480d;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.traffic form input {
+  flex: 1 1 260px;
+}
+.traffic [role='status']:empty {
+  display: none;
+}

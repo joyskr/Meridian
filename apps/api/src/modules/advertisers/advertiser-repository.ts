@@ -1,3 +1,4 @@
+import { type Profile } from '../profile.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type { AdvertiserRecord, AdvertiserStatus } from './advertiser-types.js';
 
@@ -10,7 +11,10 @@ export class AdvertiserRepository {
     );
   }
 
-  async createAdvertiser(advertiser: {
+  async provision(id:string,hash:string){
+ await this.database.query('INSERT INTO advertiser_integrations(advertiser_id,credential) VALUES ($1,$2)',[id,hash])
+ }
+ async createAdvertiser(advertiser: {
     id: string;
     organizationId: string;
     name: string;
@@ -18,6 +22,10 @@ export class AdvertiserRepository {
     websiteUrl: string | null;
     primaryContactName: string | null;
     primaryContactEmail: string | null;
+    profile: Profile;
+    billing_contact: string | null;
+    billing_email: string | null;
+    monthly_budget: string | null;
     notes: string | null;
   }) {
     const result = await this.database.query<AdvertiserRecord>(
@@ -30,11 +38,15 @@ export class AdvertiserRepository {
          primary_contact_name,
          primary_contact_email,
          notes,
+         billing_contact,
+         billing_email,
+         monthly_budget,
+         profile,
          status
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active')
        RETURNING id, organization_id, name, normalized_name, website_url, primary_contact_name,
-         primary_contact_email, notes, status, archived_at, created_at, updated_at`,
+         primary_contact_email, notes, billing_contact, billing_email, monthly_budget, profile, status, archived_at, created_at, updated_at`,
       [
         advertiser.id,
         advertiser.organizationId,
@@ -43,7 +55,11 @@ export class AdvertiserRepository {
         advertiser.websiteUrl,
         advertiser.primaryContactName,
         advertiser.primaryContactEmail,
-        advertiser.notes
+        advertiser.notes,
+        advertiser.billing_contact,
+        advertiser.billing_email,
+        advertiser.monthly_budget,
+        JSON.stringify(advertiser.profile)
       ]
     );
 
@@ -61,7 +77,7 @@ export class AdvertiserRepository {
 
     const result = await this.database.query<AdvertiserRecord>(
       `SELECT id, organization_id, name, normalized_name, website_url, primary_contact_name,
-          primary_contact_email, notes, status, archived_at, created_at, updated_at
+          primary_contact_email, notes, billing_contact, billing_email, monthly_budget, profile, status, archived_at, created_at, updated_at
        FROM advertisers
        WHERE organization_id = $1
          ${statusFilter}
@@ -75,7 +91,7 @@ export class AdvertiserRepository {
   async findAdvertiser(organizationId: string, advertiserId: string) {
     const result = await this.database.query<AdvertiserRecord>(
       `SELECT id, organization_id, name, normalized_name, website_url, primary_contact_name,
-          primary_contact_email, notes, status, archived_at, created_at, updated_at
+          primary_contact_email, notes, billing_contact, billing_email, monthly_budget, profile, status, archived_at, created_at, updated_at
        FROM advertisers
        WHERE organization_id = $1
          AND id = $2
@@ -101,7 +117,7 @@ export class AdvertiserRepository {
 
     const result = await this.database.query<AdvertiserRecord>(
       `SELECT id, organization_id, name, normalized_name, website_url, primary_contact_name,
-          primary_contact_email, notes, status, archived_at, created_at, updated_at
+          primary_contact_email, notes, billing_contact, billing_email, monthly_budget, profile, status, archived_at, created_at, updated_at
        FROM advertisers
        WHERE organization_id = $1
          AND normalized_name = $2
@@ -121,6 +137,10 @@ export class AdvertiserRepository {
     websiteUrl: string | null;
     primaryContactName: string | null;
     primaryContactEmail: string | null;
+    profile: Profile;
+    billing_contact: string | null;
+    billing_email: string | null;
+    monthly_budget: string | null;
     notes: string | null;
   }) {
     const result = await this.database.query<AdvertiserRecord>(
@@ -131,10 +151,14 @@ export class AdvertiserRepository {
            primary_contact_name = $5,
            primary_contact_email = $6,
            notes = $7,
+           billing_contact = $8,
+           billing_email = $9,
+           monthly_budget = $10,
+           profile = $11,
            updated_at = NOW()
        WHERE id = $1
        RETURNING id, organization_id, name, normalized_name, website_url, primary_contact_name,
-         primary_contact_email, notes, status, archived_at, created_at, updated_at`,
+         primary_contact_email, notes, billing_contact, billing_email, monthly_budget, profile, status, archived_at, created_at, updated_at`,
       [
         advertiser.id,
         advertiser.name,
@@ -142,7 +166,11 @@ export class AdvertiserRepository {
         advertiser.websiteUrl,
         advertiser.primaryContactName,
         advertiser.primaryContactEmail,
-        advertiser.notes
+        advertiser.notes,
+        advertiser.billing_contact,
+        advertiser.billing_email,
+        advertiser.monthly_budget,
+        JSON.stringify(advertiser.profile)
       ]
     );
 
@@ -157,7 +185,7 @@ export class AdvertiserRepository {
            updated_at = NOW()
        WHERE id = $1
        RETURNING id, organization_id, name, normalized_name, website_url, primary_contact_name,
-         primary_contact_email, notes, status, archived_at, created_at, updated_at`,
+         primary_contact_email, notes, billing_contact, billing_email, monthly_budget, profile, status, archived_at, created_at, updated_at`,
       [advertiserId, status, archivedAt]
     );
 

@@ -3021,3 +3021,23 @@
 - Reason:
   - the current payout, adjustment, reporting, and billing model already assumes one coherent money domain
   - freezing a single currency avoids silent inconsistency before any processor integration or pricing expansion
+
+## Campaign and partner metadata
+
+Keep billing contacts and planning budgets on advertisers, location preferences on publishers and campaign reference information on offers. Optional fields preserve existing workflows. Budgets and traffic guidelines carry no enforcement semantics. Assignment redirect URLs remain authoritative.
+
+## Phase 1.1 profile behavior
+
+Use strict, optional JSONB profile fields and retain existing relational fields. Restrict administrative metadata to owners and admins. Preserve existing audit snapshots. Store logo links without fetching external assets. Do not collect KYC documents or bank credentials. KYC and payment settings are manual records. Targeting, visibility and test labels do not change delivery, access, reporting or payouts. Duplicating an offer opens a draft form, excluding identifiers, dates, internal notes and assignments. Saving uses normal creation validation.
+
+## Tracking tools and delivery
+
+The saved assignment remains the destination authority. Only query values support macros. Use the same financial snapshot logic for dry runs and real conversions. Publisher callbacks default to off until a workspace configures a destination. Use one durable job per conversion and at-least-once delivery with a stable deduplication key.
+
+### Partner integrations 2.1 and 2.2
+
+Organization members manage partners without deployment changes. Store high-entropy API key digests and encrypt retrievable HMAC and bearer credentials with AES-256-GCM bound to the partner ID. Require authentication on every conversion route and consume signed nonces once. Keep replay rejection separate from event deduplication. Authenticate the source without inferring that a click or purchase was genuine. Publisher overrides cannot inherit bearer credentials.
+
+### Traffic review 2.3
+
+Use conservative, fixed indicators for initial triage. The tenth click in 60 seconds for one assignment and hashed IP triggers a burst flag. A server receipt less than two seconds after a click triggers a speed flag. Either alone is advisory. Multiple flags, an automated user agent, negative latency or a high conversion rate trigger a payout hold. Rate counts distinct converted clicks per event among all assignment clicks in the last 24 hours, with at least 20 clicks and a threshold of 80%. Evaluate each conversion at first finalization without retroactive holds. Preserve tracking redirects, callback eligibility and reported conversion amounts. Human decisions are final and audited.

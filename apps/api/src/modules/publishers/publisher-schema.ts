@@ -1,3 +1,4 @@
+import { publisherProfile } from '../profile.js';
 import { z } from 'zod';
 
 const optionalTrimmedString = z.string().trim().max(160).transform(emptyToNull).nullable().optional();
@@ -12,6 +13,9 @@ export const createPublisherSchema = z.object({
   website_url: optionalUrl,
   primary_contact_name: optionalTrimmedString,
   primary_contact_email: optionalEmail,
+  profile: publisherProfile,
+  country: optionalTrimmedString,
+  timezone: z.string().trim().max(80).refine(isTimeZone, 'Enter a valid time zone such as Asia/Kolkata').nullable().optional(),
   notes: optionalNotes,
   publisher_tier: publisherTier.optional(),
   publisher_postback_percent: optionalPercent
@@ -22,6 +26,9 @@ export const updatePublisherSchema = z.object({
   website_url: optionalUrl,
   primary_contact_name: optionalTrimmedString,
   primary_contact_email: optionalEmail,
+  profile: publisherProfile,
+  country: optionalTrimmedString,
+  timezone: z.string().trim().max(80).refine(isTimeZone, 'Enter a valid time zone such as Asia/Kolkata').nullable().optional(),
   notes: optionalNotes,
   publisher_tier: publisherTier.optional(),
   publisher_postback_percent: optionalPercent
@@ -31,6 +38,9 @@ export const updatePublisherSchema = z.object({
     value.website_url !== undefined ||
     value.primary_contact_name !== undefined ||
     value.primary_contact_email !== undefined ||
+    value.profile !== undefined ||
+    value.country !== undefined ||
+    value.timezone !== undefined ||
     value.notes !== undefined ||
     value.publisher_tier !== undefined ||
     value.publisher_postback_percent !== undefined,
@@ -52,4 +62,13 @@ export const updatePublisherTierSettingsSchema = z.object({
 
 function emptyToNull(value: string) {
   return value.length === 0 ? null : value;
+}
+
+function isTimeZone(value: string) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
 }

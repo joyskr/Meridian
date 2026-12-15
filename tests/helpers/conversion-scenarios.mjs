@@ -1,7 +1,7 @@
 import request from 'supertest';
 
 export async function createTrackedConversionFixture(context, agent, options = {}) {
-  const advertiser = await agent.post('/advertisers').send({
+  const advertiser = await agent.post('/advertisers?include_postback_key=true').send({
     name: options.advertiserName ?? 'Conversion Fixture Advertiser',
     website_url: null,
     primary_contact_name: null,
@@ -66,6 +66,7 @@ export async function createTrackedConversionFixture(context, agent, options = {
   const click = clickList.body.clicks[0];
 
   return {
+    key: advertiser.body.postback_key,
     advertiser: advertiser.body.advertiser,
     publisher: publisher.body.publisher,
     offer: offer.body.offer,

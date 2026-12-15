@@ -1681,7 +1681,7 @@
 
 ### `POST /conversions/ingest`
 
-- Authentication: `Public`
+- Authentication: `Advertiser API key or HMAC-SHA256`
 - Intended source:
   - advertiser-side postbacks
 - Minimum request contract:
@@ -1706,7 +1706,7 @@
 
 ### `GET /gpixel`
 
-- Authentication: `Public`
+- Authentication: `Advertiser API key or HMAC-SHA256`
 - Intended source:
   - legacy or partner-origin public conversion callbacks
 - Minimum request contract:
@@ -1734,7 +1734,7 @@
 
 ### `GET /goal`
 
-- Authentication: `Public`
+- Authentication: `Advertiser API key or HMAC-SHA256`
 - Intended source:
   - legacy or partner-origin public conversion callbacks
 - Minimum request contract:
@@ -3615,3 +3615,81 @@
 - Public business entities use entity-prefixed opaque immutable IDs at the API boundary; tracking tokens remain a separate public-routing identifier class
 - Public click ingest is implemented and creates immutable `clk_*` tracking facts
 - Public tracking redirects use assignment-owned `redirect_url` only and never trust caller-supplied business identifiers
+
+## Optional campaign and partner fields
+
+Create and PATCH accept the following optional, nullable strings. PATCH preserves omitted fields and clears explicit nulls. Existing records start with null values.
+
+- Advertisers return `billing_contact` (160 characters), `billing_email` (email) and `monthly_budget` (non-negative USD decimal string, up to ten whole digits and two fractional digits, returned with two decimal places).
+- Publishers return `country` (160 characters) and `timezone` (a time zone supported by Intl.DateTimeFormat, up to 80 characters).
+- Offer list and detail responses include `category`, `goal_type`, `external_source` and `external_campaign_id` (120 characters each). Details also include `preview_url` (HTTP or HTTPS, 2048 characters) and `traffic_restrictions` (4000 characters).
+
+These values are descriptive. They do not affect redirects, traffic eligibility, payout calculations, billing or UTC reporting.
+
+## Phase 1.1 directory profiles
+
+Advertisers, publishers and offers accept an optional `profile` object on creation and PATCH. The API rejects unknown profile keys. Values are strings. Explicit null clears an individual key and omitted keys retain their values. Lists and details include a role-filtered profile. All three support comma-separated `tags`.
+
+- Advertisers support `legal_name`, `country`, `phone`, `logo_url`, `reference_id`, `payment_terms`, `account_manager_id`, `tax_id` and `billing_address`.
+- Publishers support `traffic_sources`, `vertical`, `payment_terms`, `account_manager_id`, `minimum_payout` (USD decimal), `payment_method`, `telegram`, `skype`, `whatsapp`, `business_type` and `kyc_status`.
+- Offers support `logo_url`, `allowed_countries`, `devices`, `operating_systems`, `allowed_sources`, `restricted_sources`, `attribution_days` (1–9999), `visibility`, `incentivized`, `test_offer` and `internal_notes`.
+- Only owners and admins can read or submit `tax_id`, `billing_address`, `account_manager_id`, `kyc_status` and `internal_notes`. Assignment requires an active owner, admin or manager membership ID in the actor's organization. Assignments do not grant access.
+- Imports use the same create endpoints and pass `expected_organization_id` as a precondition. A mismatch returns 409. Session membership remains authoritative. Each row commits separately.
+
+CSV templates accept up to 100 records per file (500 KB). Export covers filtered profiles and identifiers. Use the template for creation. Offer imports create drafts with at most one event per row. Exports omit event definitions, delivery controls and assignment records. Publisher tier and postback controls remain in the editor.
+
+## Assignment tracking tools
+
+Use the API origin for public links. Authenticated dashboard requests continue through the first-party proxy.
+
+- GET `/tracking/assignments/:id` returns advertiser ID, auth_mode (api_key, hmac or disabled), event codes, callback configuration status and the ten most recent delivery results. Requires an active organization and owner, admin or manager role.
+- PATCH `/tracking/assignments/:id` takes `{"callback_url":"https://partner.example/notify?cid={conversion_id}&ref={sub1}&amount={payout}"}` or null for the callback_url value. Owners, admins and managers with write access. Optional mode is inherit, custom or disabled. Without mode a URL implies custom and null implies disabled. Optional method defaults to GET and accepts POST. Configuration changes record hosts in the audit trail and cancel pending work for the previous URL. A delivery already in progress may finish.
+- POST `/tracking/assignments/:id/simulate` takes `{"attribution":{"sub1":"newsletter"},"event_type":"sale"}`. Omit event_type for a click preview. Same roles as GET. An active assignment, offer, advertiser and publisher are required. This reads saved configuration, generates temporary IDs and evaluates a payout and visibility sample. It never stores traffic, fires a callback, or follows the destination. Duplicate test IDs are simulated in the browser panel only.
+- GET `/t/:trackingToken` accepts sub1 through sub5 and utm_source, utm_medium, utm_campaign, utm_content and utm_term. Redirect and callback query values support braces around those names plus click_id, offer_id, publisher_id, advertiser_id and assignment_id. Missing values expand to empty strings. Values are percent encoded. Keep scheme, host, path and query keys literal.
+- Publisher callbacks additionally support conversion_id, event_type and payout (publisher amount in USD). Only visible, eligible finalized conversions with configured callbacks enter the delivery queue. A previously rejected conversion can enter on its first successful reprocessing. Replacing an existing finalized snapshot does not resend it.
+- The API polls every five seconds for up to ten pending deliveries. Only public DNS HTTPS hosts on port 443 with a public IPv4 address are supported. Redirects are never followed. Publishers should deduplicate by the Idempotency-Key header (conversion ID). A 2xx response succeeds. Network errors, 429 and 5xx retry up to three total sends, with 30 and 60 second delays.
+
+### Partner integrations (migration 021)
+
+All three server endpoints require advertiser authentication after rollout, including existing advertisers. Provision a replacement key in Advertisers and coordinate cutover before resuming traffic. Requests without a valid credential receive 401. Browser pixels cannot carry a private key safely. Click redirects stay public.
+
+GET and POST /integrations/advertisers/:id and /integrations/publishers/:id use the active organization and the same session and write entitlement as the directory. Owners and admins manage credentials. Managers can edit unsigned callbacks, test and retry. Analysts can view recent results. Viewers have no access. GET never includes secret material. Responses use no-store.
+
+- POST /advertisers?include_postback_key=true returns postback_key once to the creating owner or admin. For imports, manager-created advertisers or lost keys use the rotate action. The old key stops working immediately. Rotation enables the credential and preserves IP restrictions.
+- Advertiser POST accepts {"action":"rotate","mode":"api_key"} or mode hmac, returning secret once. Use {"action":"settings","enabled":true,"allowed_ips":["192.0.2.1","2001:db8::/32"]} to restrict access or an empty list for unrestricted IPs. A disallowed address returns 403. {"action":"revoke"} erases the credential. GET shows up to 20 recent outcomes from the last seven days.
+- For POST /conversions/ingest and GET /goal or /gpixel send X-API-Key (alias X-Postback-Key) or the three signature headers below. Use a unique business event ID independently of transport authentication.
+- Publisher POST accepts {"action":"save","callback_url":"https://partner.example/event?id={conversion_id}","method":"POST"} with an optional token for Authorization Bearer. Null URL disables the default. Null token clears it. Changing the method or URL clears the old token. Custom assignment URLs never receive it. GET retains query fields and POST sends them as application/x-www-form-urlencoded in the body. DNS is checked at save and delivery. Connections pin a public IPv4 address and retain TLS hostname verification.
+- Publisher {"action":"test"} sends a real sample with event_type test and payout 0.00 to the saved destination, limited to ten per minute per organization per API instance. It creates no conversion. {"action":"retry","conversion_id":"cnv_..."} requeues a failed delivery with the same idempotency key. GET shows the most recent 20 deliveries.
+
+#### HMAC example for Node.js advertiser servers
+
+Use UTF-8 secret text exactly as issued. Sign the following five fields joined with LF and no trailing newline. Include the exact encoded query in path. Use an empty body for GET. The timestamp must be within 300 seconds and the nonce must contain 16–128 ASCII letters, digits, hyphens or underscores. Meridian reserves each valid nonce atomically per advertiser.
+
+```js
+import { createHash, createHmac, randomUUID } from 'node:crypto';
+const timestamp = String(Math.floor(Date.now() / 1000));
+const nonce = randomUUID();
+const path = '/conversions/ingest';
+const body = JSON.stringify(event);
+const hash = createHash('sha256').update(body).digest('hex');
+const signature = createHmac('sha256', secret)
+  .update([timestamp, nonce, 'POST', path, hash].join('\n')).digest('hex');
+await fetch(apiOrigin + path, {
+  method: 'POST', body,
+  headers: { 'Content-Type': 'application/json', 'X-Timestamp': timestamp,
+    'X-Nonce': nonce, 'X-Signature': signature }
+});
+```
+
+### Manual verification
+
+1. Use a dedicated test organization and disposable advertiser, publisher and active offer with a sale event. Set the assignment redirect to https://example.com/?cid={click_id}&ref={sub1}.
+2. Open Assignments, select the record, set sub1 and simulate. Check destination, payout and callback eligibility. Reports should remain unchanged.
+3. Only for a live test, open the generated tracking link once. Refresh history to obtain the actual click ID. Submit the displayed JSON from the advertiser server with a unique order ID. Authenticate every submission. For HMAC retries sign a fresh timestamp and nonce while keeping the order ID.
+4. Confirm a finalized response and one new conversion in Reports. Repeating the order should return duplicate. Check delivery history for a configured test publisher. The test offer label alone does not isolate live activity.
+
+### Traffic review (migration 022)
+
+GET /traffic-reviews requires an active owner, admin, manager or analyst. Optional state accepts pending (default), watch, clicks, released or excluded. Offset starts at zero. Results include counts by conversion review state, up to 25 items and a more flag. The clicks view lists flagged clicks even without a conversion. Conversion records include signal codes, click and conversion IDs, the server-observed elapsed milliseconds, publisher amount and distinct click counts at first finalization.
+
+POST /traffic-reviews/:conversionId requires an owner or admin with organization write access. Supply {"state":"released","note":"Verified order against advertiser ledger"} or state excluded. A trimmed note of 1–500 characters is mandatory. A successful decision returns the conversion ID and state. A stale or unavailable decision returns 409. The update and traffic_review audit entry commit together. Only pending records can transition.

@@ -7,6 +7,9 @@ export type Publisher = {
   website_url: string | null;
   primary_contact_name: string | null;
   primary_contact_email: string | null;
+  profile: Record<string, string | null>;
+  country: string | null;
+  timezone: string | null;
   notes: string | null;
   publisher_tier: PublisherTier;
   publisher_postback_percent: number;
@@ -29,6 +32,9 @@ export type CreatePublisherRequest = {
   website_url: string | null;
   primary_contact_name: string | null;
   primary_contact_email: string | null;
+  profile?: Record<string, string | null>;
+  country?: string | null;
+  timezone?: string | null;
   notes: string | null;
   publisher_tier?: PublisherTier;
   publisher_postback_percent?: number | null;
@@ -41,6 +47,9 @@ export type UpdatePublisherRequest = {
   website_url?: string | null;
   primary_contact_name?: string | null;
   primary_contact_email?: string | null;
+  profile?: Record<string, string | null>;
+  country?: string | null;
+  timezone?: string | null;
   notes?: string | null;
   publisher_tier?: PublisherTier;
   publisher_postback_percent?: number | null;

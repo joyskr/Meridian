@@ -1,4 +1,5 @@
 'use client';
+import { TrafficReview } from './TrafficReview';
 import { Finance } from '../../components/Finance';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Wallet } from 'lucide-react';
@@ -247,6 +248,12 @@ export function PayoutsClient() {
       }
     >
       {' '}
+      {canReadPayouts && currentOrganization?.organization && (
+        <TrafficReview
+          key={currentOrganization.organization.id}
+          canDecide={canCreateAdjustment}
+        />
+      )}
       <div className="panel-grid">
         <article className="panel">
           <h2>
