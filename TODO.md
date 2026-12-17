@@ -316,6 +316,8 @@
 - [x] Phase 2.3 — click and conversion signals, payout holds, review queue and audited decisions
 - [x] Publisher access 2.35 — agency invitations, publisher authentication, permissions and approved conversion details
 - [x] Publisher dashboard and assigned offers (2.36)
+- [x] Publisher postback controls, permission grants, tests and delivery retries (2.37)
+- [x] Publisher reports, UTC date and attribution filters, and CSV exports (2.38)
 - [x] Refresh onboarding, team, advertiser, publisher, offer and assignment pages with responsive lists and editor panels
 - [x] Keep hooks consistent across login navigation and proxy session requests through the frontend origin
 - [x] Configure production CORS allowlist for `meridian.rovminds.com` and `track.meridian.rovminds.com`

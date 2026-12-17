@@ -115,7 +115,7 @@ export async function createRuntime(options: {
     payoutService,
     publisherService,
     reportService,
-    portal:new PublisherPortal(database,config),
+    portal:new PublisherPortal(database,config,billingService),
     trafficReview:new TrafficReview(database),
     integrations:new Integrations(database,config),
     trackingService,

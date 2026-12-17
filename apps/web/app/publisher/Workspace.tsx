@@ -8,6 +8,8 @@ import {
   ClipboardCheck,
   LogOut,
   RefreshCw,
+  Webhook,
+  ChartNoAxesCombined,
 } from 'lucide-react';
 import { ApiError, apiFetch, getErrorMessage } from '../../lib/api';
 
@@ -18,6 +20,10 @@ export type Identity = {
   email: string;
   conversions: boolean;
   earnings: boolean;
+  manage_postbacks: boolean;
+  retry_postbacks: boolean;
+  reports: boolean;
+  export_reports: boolean;
 };
 export function usePublisherData<T>(path: string) {
   const router = useRouter();
@@ -92,6 +98,8 @@ export function Workspace({
               [LayoutDashboard, 'Dashboard', '/publisher'],
               [Tags, 'My offers', '/publisher/offers'],
               [ClipboardCheck, 'Conversions', '/publisher/conversions'],
+              [ChartNoAxesCombined, 'Reports', '/publisher/reports'],
+              [Webhook, 'Postbacks', '/publisher/postbacks'],
             ].map(([Icon, label, href]) => {
               const I = Icon as typeof Tags,
                 link = String(href),

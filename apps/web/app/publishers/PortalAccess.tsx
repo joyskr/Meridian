@@ -8,10 +8,18 @@ type Account = {
   email: string;
   conversions: boolean;
   earnings: boolean;
+  manage_postbacks: boolean;
+  retry_postbacks: boolean;
+  reports: boolean;
+  export_reports: boolean;
   last_login?: string;
   challenge_expires?: string;
 };
-type Settings = { account: Account | null; email_delivery: boolean };
+type Settings = {
+  account: Account | null;
+  email_delivery: boolean;
+  activity: { action: string; created_at: string }[];
+};
 export type Delivery = {
   delivery: 'manual' | 'sent' | 'failed' | 'none';
   link?: string;
@@ -33,12 +41,24 @@ export function PortalAccess({
   const [email, setEmail] = useState(contact),
     [conversions, setConversions] = useState(true),
     [earnings, setEarnings] = useState(true);
+  const [permissions, setPermissions] = useState({
+    manage_postbacks: false,
+    retry_postbacks: false,
+    reports: true,
+    export_reports: true,
+  });
   function load(settings: Settings) {
     setData(settings);
     if (settings.account && settings.account.status !== 'disabled') {
       setEmail(settings.account.email);
       setConversions(settings.account.conversions);
       setEarnings(settings.account.earnings);
+      setPermissions({
+        manage_postbacks: settings.account.manage_postbacks,
+        retry_postbacks: settings.account.retry_postbacks,
+        reports: settings.account.reports,
+        export_reports: settings.account.export_reports,
+      });
     }
   }
   useEffect(() => {
@@ -70,7 +90,13 @@ export function PortalAccess({
     try {
       const response = await apiFetch<Delivery>(path, {
         method: 'POST',
-        body: JSON.stringify({ action, email, conversions, earnings }),
+        body: JSON.stringify({
+          action,
+          email,
+          conversions,
+          earnings,
+          ...permissions,
+        }),
       });
       setResult(response);
       load(await apiFetch<Settings>(path));
@@ -115,6 +141,28 @@ export function PortalAccess({
             />{' '}
             Show payout amounts
           </label>
+          {Object.entries({
+            reports: 'View reports',
+            export_reports: 'Download CSV reports',
+            manage_postbacks: 'Manage publisher default postbacks',
+            retry_postbacks: 'Retry failed publisher postbacks',
+          }).map(([key, label]) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                checked={permissions[key as keyof typeof permissions]}
+                onChange={(e) =>
+                  setPermissions({ ...permissions, [key]: e.target.checked })
+                }
+              />{' '}
+              {label}
+            </label>
+          ))}
+          <small>
+            Postback editing and retries start disabled. Agency-managed defaults
+            and assignment overrides stay protected. Removing payout visibility
+            disables publisher-owned URLs that contain a payout macro.
+          </small>
           {!data.email_delivery && (
             <small>
               Email delivery is off. Share the one-time link privately with the
@@ -180,6 +228,17 @@ export function PortalAccess({
             </>
           )}
         </fieldset>
+      )}
+      {!!data?.activity?.length && (
+        <details>
+          <summary>Recent publisher activity</summary>
+          {data.activity.map((r, i) => (
+            <p key={i}>
+              {r.action.replaceAll('_', ' ')} ·{' '}
+              {new Date(r.created_at).toLocaleString()}
+            </p>
+          ))}
+        </details>
       )}
       {result?.link && (
         <div className="partner-secret">

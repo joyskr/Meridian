@@ -3053,3 +3053,11 @@ Use a single SQL view for approved publisher data. Approval currently means fina
 Calculate dashboard conversions solely from publisher_approved_conversions, including period totals, top offers and charts. Click metrics count all tracked clicks and include repeats. Group clicks by received click time and conversions by finalized time in UTC. Conversion rate divides approved event count by total clicks in the selected period and may exceed 100% when clicks produce multiple events. Earnings are approved conversion amounts and do not claim payment settlement.
 
 Publishers browse only existing assignments. Campaign details expose public descriptions, terms, restrictions, schedules, event names and publisher rates. Internal profile fields, advertiser identity, advertiser amounts, destination URLs, suppression percentages and credentials are excluded. Generating a link changes query parameters locally and creates no click. Preserve paused and archived assignments for reference while withholding their tracking paths.
+
+### Publisher postbacks and reports 2.37–2.38
+
+Persist callback ownership separately from permission grants. A grant permits a publisher to create a default when the agency has left it empty and to edit that publisher-owned default. It never transfers an agency destination or secret. Saving through the agency integration panel returns ownership to the agency. Callback URLs are never included in publisher delivery history. Publisher actions record host, method or conversion ID in a separate agency-visible activity trail without URL query strings or secrets.
+
+Retries use the existing durable delivery record, preserve the conversion ID for idempotency, and require current approval, an unchanged default and publisher ownership. Publishers cannot retry agency overrides or successful deliveries. Do not resample percentage decisions during retry.
+
+Reports derive conversion counts and amounts exclusively from publisher_approved_conversions. Clicks are counted by click time and conversions by finalization time. Exact attribution filters apply through the original click. Use grouped database queries and bounded result pages. Exports escape spreadsheet formulas and include headers for empty results.

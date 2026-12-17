@@ -5,6 +5,10 @@ export type PublisherIdentity = {
   publisher_id: string;
   conversions: boolean;
   earnings: boolean;
+  manage_postbacks: boolean;
+  retry_postbacks: boolean;
+  reports: boolean;
+  export_reports: boolean;
 };
 const cents = (value: string | number) => Math.round(Number(value) * 100);
 const money = (value: number) => (value / 100).toFixed(2);

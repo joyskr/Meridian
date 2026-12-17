@@ -219,7 +219,7 @@ export class Integrations {
               ? locked.callback_auth
               : null;
         await client.query(
-          'UPDATE publishers SET callback_url=$1,callback_method=$2,callback_auth=$3 WHERE id=$4 AND organization_id=$5',
+          'UPDATE publishers SET callback_url=$1,callback_method=$2,callback_auth=$3,callback_publisher_owned=false WHERE id=$4 AND organization_id=$5',
           [body.callback_url, body.method, auth, id, org]
         );
         if (!same || auth !== locked.callback_auth)

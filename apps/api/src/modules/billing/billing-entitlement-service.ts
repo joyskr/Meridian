@@ -75,7 +75,7 @@ export class BillingEntitlementService {
     } satisfies EvaluatedBillingEntitlement;
   }
 
-  async requireOrganizationWriteAccess(actor: OrganizationActor, now = new Date()) {
+  async requireOrganizationWriteAccess(actor: Pick<OrganizationActor, 'organizationId'>, now = new Date()) {
     const entitlements = await this.evaluateOrganizationEntitlements(actor.organizationId, now);
 
     if (entitlements.access_active) {

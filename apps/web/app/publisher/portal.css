@@ -482,3 +482,125 @@
     height: 135px;
   }
 }
+
+.pubPostbackForm {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+.pubPostbackForm fieldset {
+  display: grid;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.pubPostbackForm label,
+.pubReportFilters label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  color: #425b70;
+}
+.pubPostbackForm :is(input, select),
+.pubReportFilters :is(input, select) {
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid #c5d4de;
+  border-radius: 9px;
+  padding: 11px;
+  min-width: 0;
+  width: 100%;
+  background: white;
+  color: #173747;
+}
+.pubMacroList {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pubMacroList code {
+  padding: 6px 8px;
+  background: #eef5f3;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.pubDelivery {
+  margin-top: 22px;
+}
+.pubDelivery > p {
+  margin: 14px 0;
+}
+.pubTableWrap {
+  overflow: auto;
+  max-width: 100%;
+  margin: 18px 0;
+}
+.pubTableWrap table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+  white-space: nowrap;
+}
+.pubTableWrap th {
+  text-align: left;
+  color: #577084;
+  background: #f4f8fa;
+  text-transform: capitalize;
+  font-weight: 600;
+}
+.pubTableWrap :is(td, th) {
+  padding: 13px 15px;
+  border-bottom: 1px solid #e4ecf0;
+}
+.pubTableWrap td {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pubReportFilters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.pubReportFilters button {
+  background: #146f64;
+  color: white;
+}
+.pubOfferFilter {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.pubOfferFilter small {
+  grid-column: span 2;
+  font-size: 12px;
+}
+.pubReportFilters > small {
+  grid-column: span 3;
+}
+.pubReportSummary {
+  margin: 22px 0;
+}
+.pubReportSummary strong {
+  font-size: 24px;
+}
+@media (max-width: 700px) {
+  .pubReportFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pubReportFilters > small {
+    grid-column: span 2;
+  }
+  .pubReportFilters .pubOfferFilter {
+    grid-template-columns: 1fr;
+  }
+  .pubOfferFilter > * {
+    grid-column: 1 !important;
+  }
+  .pubPostbackForm .pubControls {
+    align-items: stretch;
+  }
+}

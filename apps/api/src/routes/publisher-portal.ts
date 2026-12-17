@@ -1,3 +1,5 @@
+import { callbackAction } from '../modules/publishers/callbacks.js';
+import { reportQuery, reportCsv } from '../modules/publishers/reports.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppRuntime } from '../app-runtime.js';
@@ -114,6 +116,36 @@ export function createPublisherPortalRouter({
     res.json(
       await portal.offers(token(req.headers.cookie), 0, '', req.params.id)
     );
+  });
+  router.get('/publisher/postbacks', async (req, res) => {
+    const { page } = parseBody(
+      z.object({
+        page: z.coerce.number().int().min(0).max(10000000).default(0),
+      }),
+      req.query
+    );
+    res.json(await portal.callbackSettings(token(req.headers.cookie), page));
+  });
+  router.post('/publisher/postbacks', async (req, res) => {
+    res.json(
+      await portal.callbackChange(
+        token(req.headers.cookie),
+        parseBody(callbackAction, req.body)
+      )
+    );
+  });
+  router.get('/publisher/reports', async (req, res) => {
+    const query = parseBody(reportQuery, req.query);
+    const result = await portal.report(token(req.headers.cookie), query);
+    if (query.format === 'csv') {
+      res
+        .set('Content-Type', 'text/csv; charset=utf-8')
+        .set(
+          'Content-Disposition',
+          'attachment; filename="publisher-' + query.type + '.csv"'
+        )
+        .send(reportCsv(result.columns, result.rows));
+    } else res.json(result);
   });
   return router;
 }

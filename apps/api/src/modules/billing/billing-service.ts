@@ -63,7 +63,7 @@ export class BillingService {
     return this.usageService.getUsage(actor);
   }
 
-  async requireOrganizationWriteAccess(actor: OrganizationActor) {
+  async requireOrganizationWriteAccess(actor: Pick<OrganizationActor, 'organizationId'>) {
     return this.entitlementService.requireOrganizationWriteAccess(actor);
   }
 

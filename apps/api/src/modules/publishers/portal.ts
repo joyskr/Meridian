@@ -1,3 +1,6 @@
+import type { BillingService } from '../billing/billing-service.js';
+import { PublisherCallbacks, callbackAction } from './callbacks.js';
+import { PublisherReports, reportQuery } from './reports.js';
 import { type PublisherIdentity, PublisherWorkspace } from './workspace.js';
 import { hash, compare } from 'bcryptjs';
 import { z } from 'zod';
@@ -32,11 +35,19 @@ export const manageSchema = z.discriminatedUnion('action', [
     email,
     conversions: z.boolean().default(true),
     earnings: z.boolean().default(true),
+    manage_postbacks: z.boolean().default(false),
+    retry_postbacks: z.boolean().default(false),
+    reports: z.boolean().default(true),
+    export_reports: z.boolean().default(true),
   }),
   z.object({
     action: z.literal('permissions'),
     conversions: z.boolean(),
     earnings: z.boolean(),
+    manage_postbacks: z.boolean().optional(),
+    retry_postbacks: z.boolean().optional(),
+    reports: z.boolean().optional(),
+    export_reports: z.boolean().optional(),
   }),
   z.object({
     action: z.enum(['resend', 'suspend', 'resume', 'reset', 'disable']),
@@ -76,10 +87,14 @@ function requireAdmin(actor: OrganizationActor) {
     );
 }
 export class PublisherPortal {
+  callbacks: PublisherCallbacks;
   constructor(
     private db: Database,
-    private config: RuntimeConfig
-  ) {}
+    private config: RuntimeConfig,
+    private billing: Pick<BillingService, 'requireOrganizationWriteAccess'>
+  ) {
+    this.callbacks = new PublisherCallbacks(db);
+  }
   private digest(value: string) {
     return hashOpaqueToken('publisher:' + value, this.config.sessionSecret);
   }
@@ -104,11 +119,17 @@ export class PublisherPortal {
     await this.publisher(this.db, actor, id);
     const account = (
       await this.db.query(
-        'SELECT email,status,conversions,earnings,last_login,challenge_expires FROM publisher_accounts WHERE publisher_id=$1',
+        'SELECT email,status,conversions,earnings,manage_postbacks,retry_postbacks,reports,export_reports,last_login,challenge_expires FROM publisher_accounts WHERE publisher_id=$1',
         [id]
       )
     ).rows[0];
     return {
+      activity: (
+        await this.db.query(
+          'SELECT action,details,created_at FROM publisher_portal_activity WHERE publisher_id=$1 AND organization_id=$2 ORDER BY created_at DESC LIMIT 10',
+          [id, actor.organizationId]
+        )
+      ).rows.map((r) => ({ ...r, details: JSON.parse(r.details) })),
       account: account ?? null,
       email_delivery: !!(this.config.resendKey && this.config.publisherFrom),
     };
@@ -143,9 +164,18 @@ export class PublisherPortal {
         );
         if (action === 'invite') {
           await db.query(
-            `INSERT INTO publisher_accounts(publisher_id,email,status,conversions,earnings) VALUES ($1,$2,'invited',$3,$4)
- ON CONFLICT(publisher_id) DO UPDATE SET email=$2,status='invited',last_login=NULL,conversions=$3,earnings=$4,password_hash=NULL,session_hash=NULL`,
-            [id, to, input.conversions, input.earnings]
+            `INSERT INTO publisher_accounts(publisher_id,email,status,conversions,earnings,manage_postbacks,retry_postbacks,reports,export_reports) VALUES ($1,$2,'invited',$3,$4,$5,$6,$7,$8)
+ ON CONFLICT(publisher_id) DO UPDATE SET email=$2,status='invited',last_login=NULL,conversions=$3,earnings=$4,manage_postbacks=$5,retry_postbacks=$6,reports=$7,export_reports=$8,password_hash=NULL,session_hash=NULL`,
+            [
+              id,
+              to,
+              input.conversions,
+              input.earnings,
+              input.manage_postbacks,
+              input.retry_postbacks,
+              input.reports,
+              input.export_reports,
+            ]
           );
         }
         await db.query(
@@ -158,9 +188,29 @@ export class PublisherPortal {
       } else {
         if (!old || old.status === 'disabled') throw unavailable();
         if (action === 'permissions') {
+          if (!input.earnings) {
+            const changed = await db.query(
+              "UPDATE publishers SET callback_url=NULL WHERE id=$1 AND callback_publisher_owned=true AND callback_url LIKE '%{payout}%' RETURNING id",
+              [id]
+            );
+            if (changed.rows.length)
+              await db.query(
+                "UPDATE publisher_callbacks SET state='cancelled',auth=NULL WHERE inherited=true AND assignment_id IN (SELECT id FROM offer_assignments WHERE publisher_id=$1) AND state IN ('pending','failed','sending','held')",
+                [id]
+              );
+          }
+
           await db.query(
-            'UPDATE publisher_accounts SET conversions=$2,earnings=$3 WHERE publisher_id=$1',
-            [id, input.conversions, input.earnings]
+            'UPDATE publisher_accounts SET conversions=$2,earnings=$3,manage_postbacks=COALESCE($4,manage_postbacks),retry_postbacks=COALESCE($5,retry_postbacks),reports=COALESCE($6,reports),export_reports=COALESCE($7,export_reports) WHERE publisher_id=$1',
+            [
+              id,
+              input.conversions,
+              input.earnings,
+              input.manage_postbacks ?? null,
+              input.retry_postbacks ?? null,
+              input.reports ?? null,
+              input.export_reports ?? null,
+            ]
           );
         } else {
           if (
@@ -192,7 +242,14 @@ export class PublisherPortal {
             before: { status: old?.status ?? 'disabled' },
             after:
               'conversions' in input
-                ? { conversions: input.conversions, earnings: input.earnings }
+                ? {
+                    conversions: input.conversions,
+                    earnings: input.earnings,
+                    manage_postbacks: input.manage_postbacks,
+                    retry_postbacks: input.retry_postbacks,
+                    reports: input.reports,
+                    export_reports: input.export_reports,
+                  }
                 : null,
             metadata: { action },
           }),
@@ -282,12 +339,31 @@ export class PublisherPortal {
       await this.db.query<
         PublisherIdentity & { publisher: string; agency: string; email: string }
       >(
-        `SELECT p.id AS publisher_id,p.name AS publisher,o.name AS agency,a.email,a.conversions,a.earnings FROM publisher_accounts a JOIN publishers p ON p.id=a.publisher_id JOIN organizations o ON o.id=p.organization_id WHERE a.session_hash=$1 AND a.session_expires>NOW() AND a.status='active' AND p.status='active'`,
+        `SELECT p.id AS publisher_id,p.name AS publisher,o.name AS agency,a.email,a.conversions,a.earnings,a.manage_postbacks,a.retry_postbacks,a.reports,a.export_reports FROM publisher_accounts a JOIN publishers p ON p.id=a.publisher_id JOIN organizations o ON o.id=p.organization_id WHERE a.session_hash=$1 AND a.session_expires>NOW() AND a.status='active' AND p.status='active'`,
         [this.digest(token)]
       )
     ).rows[0];
     if (!row) throw invalid();
     return row;
+  }
+  async callbackSettings(token: string, page: number) {
+    return this.callbacks.read(await this.session(token), page);
+  }
+  async callbackChange(token: string, input: z.infer<typeof callbackAction>) {
+    const user = await this.session(token);
+    const publisher = (
+      await this.db.query(
+        'SELECT organization_id FROM publishers WHERE id=$1',
+        [user.publisher_id]
+      )
+    ).rows[0];
+    await this.billing.requireOrganizationWriteAccess({
+      organizationId: publisher.organization_id,
+    });
+    return this.callbacks.act(user, input);
+  }
+  async report(token: string, input: z.infer<typeof reportQuery>) {
+    return new PublisherReports(this.db).read(await this.session(token), input);
   }
   async dashboard(token: string, days: number) {
     return new PublisherWorkspace(this.db).dashboard(
