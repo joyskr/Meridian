@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 const envSchema = z.object({
+  RESEND_API_KEY:z.string().optional(),
+  PUBLISHER_EMAIL_FROM:z.string().optional(),
   ENCRYPTION_KEY: z
     .string()
     .regex(/^[0-9a-fA-F]{64}$/)
@@ -57,6 +59,8 @@ const envSchema = z.object({
 });
 
 export type RuntimeConfig = {
+  resendKey?:string;
+  publisherFrom?:string;
   encryptionKey?: string;
   trustedProxies: string[];
   apiPort: number;
@@ -97,6 +101,7 @@ export function readRuntimeConfig(
   const apiPort = parsed.PORT ?? parsed.API_PORT;
 
   return {
+    resendKey:parsed.RESEND_API_KEY, publisherFrom:parsed.PUBLISHER_EMAIL_FROM,
     encryptionKey: parsed.ENCRYPTION_KEY,
     trustedProxies: parseOriginList(parsed.TRUSTED_PROXY_CIDRS),
     apiPort,

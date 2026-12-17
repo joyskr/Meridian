@@ -6,7 +6,7 @@
 
 
 
-Agency SaaS only.
+Agency SaaS with optional agency-scoped publisher portal access.
 
 
 
@@ -18,7 +18,6 @@ Out of scope:
 
 \* Advertiser Organization
 
-\* Publisher Portal
 
 \* Advertiser Portal
 

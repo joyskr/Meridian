@@ -1,3 +1,4 @@
+import {PublisherPortal} from './modules/publishers/portal.js';
 import type { Pool } from 'pg';
 import { readRuntimeConfig, type RuntimeConfig } from './platform/config/env.js';
 import { createDatabase } from './platform/database/database.js';
@@ -36,6 +37,7 @@ import { TrackingService } from './modules/tracking/tracking-service.js';
 import {TrafficReview} from './modules/tracking/traffic-review.js';
 import {Integrations} from './modules/tracking/integrations.js';
 export type AppRuntime = {
+  portal:PublisherPortal;
   trafficReview:TrafficReview;
   integrations:Integrations;
   authService: AuthService;
@@ -113,6 +115,7 @@ export async function createRuntime(options: {
     payoutService,
     publisherService,
     reportService,
+    portal:new PublisherPortal(database,config),
     trafficReview:new TrafficReview(database),
     integrations:new Integrations(database,config),
     trackingService,

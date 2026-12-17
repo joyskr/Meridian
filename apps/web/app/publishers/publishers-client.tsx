@@ -1,5 +1,6 @@
 'use client';
 
+import { PortalAccess, type Delivery } from './PortalAccess';
 import { PartnerIntegration } from '../../components/PartnerIntegration';
 import {
   ProfileFields,
@@ -66,6 +67,8 @@ const STATUS_OPTIONS: Array<'active' | 'archived' | 'all'> = [
 ];
 
 export function PublishersClient() {
+  const [inviteEmail, setInviteEmail] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ id: string; delivery: Delivery }>();
   const [editor, setEditor] = useState<Editor>(null);
   const [currentOrganization, setCurrentOrganization] =
     useState<CurrentOrganizationResponse | null>(null);
@@ -189,7 +192,25 @@ export function PublishersClient() {
 
       setCreateForm(EMPTY_FORM);
       await loadPublisherState(statusFilter, response.publisher.id);
-      setEditor(null);
+      if (admin && inviteEmail !== null) {
+        const id = response.publisher.id;
+        setInviteEmail(null);
+        setEditor('detail');
+        try {
+          const delivery = await apiFetch<Delivery>(
+            '/publishers/' + id + '/portal',
+            {
+              method: 'POST',
+              body: JSON.stringify({ action: 'invite', email: inviteEmail }),
+            }
+          );
+          setIssued({ id, delivery });
+        } catch (e) {
+          setError(
+            'Publisher created. Invitation failed. ' + getErrorMessage(e)
+          );
+        }
+      } else setEditor(null);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -323,6 +344,8 @@ export function PublishersClient() {
       editor={editor}
       onEditor={(mode) => {
         setError(null);
+        setInviteEmail(null);
+        setIssued(undefined);
         setEditor(mode);
       }}
       filter={
@@ -366,6 +389,41 @@ export function PublishersClient() {
                   canManagePublisherControls={canManagePublisherControls}
                   onChange={setCreateForm}
                 />
+                {admin && (
+                  <>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={inviteEmail !== null}
+                        onChange={(e) =>
+                          setInviteEmail(
+                            e.target.checked
+                              ? createForm.primary_contact_email
+                              : null
+                          )
+                        }
+                      />{' '}
+                      Invite to publisher portal
+                    </label>
+                    {inviteEmail !== null && (
+                      <label className="form-field">
+                        Portal login email
+                        <input
+                          className="text-input"
+                          type="email"
+                          required
+                          value={inviteEmail}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                        />
+                        <small>
+                          Invites start with approved conversion and payout
+                          access. For restricted access, create the publisher
+                          first and set permissions before inviting.
+                        </small>
+                      </label>
+                    )}
+                  </>
+                )}
                 <div className="form-actions">
                   <button
                     className="button button--primary"
@@ -437,6 +495,20 @@ export function PublishersClient() {
                 <p>
                   <strong>Name:</strong> {selectedPublisher.publisher.name}
                 </p>
+                {admin && selectedPublisher.publisher.status === 'active' && (
+                  <PortalAccess
+                    key={selectedPublisher.publisher.id + (issued?.id ?? '')}
+                    id={selectedPublisher.publisher.id}
+                    contact={
+                      selectedPublisher.publisher.primary_contact_email ?? ''
+                    }
+                    initial={
+                      issued?.id === selectedPublisher.publisher.id
+                        ? issued.delivery
+                        : undefined
+                    }
+                  />
+                )}
                 {currentRole && currentRole !== 'viewer' && (
                   <PartnerIntegration
                     kind="publishers"

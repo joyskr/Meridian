@@ -1,3 +1,4 @@
+import {createPublisherPortalRouter} from '../../routes/publisher-portal.js';
 import {rawBodies} from '../../modules/tracking/postbacks.js';
 import express from 'express';
 import type { AppRuntime } from '../../app-runtime.js';
@@ -40,6 +41,7 @@ export function createApp(
     | 'publisherService'
     | 'reportService'
     | 'trackingService'
+    | 'portal'
     | 'trafficReview'
     | 'integrations'
     | 'config'
@@ -64,6 +66,7 @@ export function createApp(
   app.use(createMembershipsRouter(runtime));
   app.use(createOfferAssignmentsRouter(runtime));
   app.use(createOffersRouter(runtime));
+  app.use(createPublisherPortalRouter(runtime));
   app.use(createPublishersRouter(runtime));
   app.use(createPayoutsRouter(runtime));
   app.use(createPayoutAdjustmentsRouter(runtime));

@@ -11,6 +11,12 @@ type ErrorResponse = {
   };
 };
 
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit) {
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
@@ -27,7 +33,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit) {
     if (issue?.path && issue.message) {
       throw new Error(issue.path.replace(/^profile\./, '').replaceAll('_', ' ') + ' — ' + issue.message);
     }
-    throw new Error(body?.error?.message ?? `Request failed with status ${response.status}`);
+    throw new ApiError(body?.error?.message ?? `Request failed with status ${response.status}`, response.status);
   }
 
   if (response.status === 204) {

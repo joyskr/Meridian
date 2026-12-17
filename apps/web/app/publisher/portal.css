@@ -1,0 +1,484 @@
+.pubPortal {
+  min-height: 100vh;
+  padding: 0 clamp(16px, 5vw, 80px) 60px;
+  background:
+    radial-gradient(ellipse at 88% 0, #d5f3ea, transparent 52%), #f4f7fb;
+  color: #152945;
+  overflow-wrap: anywhere;
+}
+.pubPortal header,
+.pubPortal button,
+.pubTop,
+.pubHome h2,
+.pubHome footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pubPortal header {
+  max-width: 1080px;
+  margin: auto;
+  height: 86px;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  font-size: 22px;
+}
+.pubPortal header span {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  background: #113b49;
+  color: white;
+  border-radius: 12px;
+}
+.pubPortal small,
+.pubPortal p {
+  color: #53677d;
+  letter-spacing: 0;
+  line-height: 1.55;
+  font-weight: 400;
+}
+.pubPortal header small {
+  border-left: 1px solid #bfccd4;
+  padding-left: 14px;
+  margin-left: 6px;
+  font-size: 14px;
+}
+.pubAuth,
+.pubHome article {
+  background: white;
+  border: 1px solid #dfe6ee;
+  padding: clamp(20px, 4vw, 38px);
+  border-radius: 21px;
+  box-shadow: 0 14px 48px #18375409;
+}
+.pubAuth {
+  max-width: 440px;
+  margin: 5vh auto;
+}
+.pubPortal h1 {
+  letter-spacing: -0.04em;
+  font-size: clamp(25px, 4vw, 32px);
+  margin: 10px 0;
+}
+.pubPortal p {
+  margin: 6px 0;
+  font-size: 15px;
+}
+.pubAuth form,
+.pubAuth label {
+  display: grid;
+  gap: 8px;
+}
+.pubAuth form {
+  gap: 18px;
+  margin: 24px 0;
+}
+.pubAuth label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.pubAuth input {
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #c9d4e0;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 400;
+}
+.pubAuth input:focus {
+  outline: 3px solid #d4f4ee;
+  border-color: #178377;
+}
+.pubPortal button {
+  justify-content: center;
+  background: #10675f;
+  color: white;
+  padding: 13px 15px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pubPortal button:hover {
+  filter: brightness(0.93);
+}
+.pubPortal button:disabled {
+  opacity: 0.5;
+}
+.pubPortal [role='alert'] {
+  color: #a52435;
+}
+.pubHome {
+  max-width: 1080px;
+  margin: 3vh auto;
+}
+.pubTop,
+.pubHome footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.pubHome h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.pubHome button {
+  background: white;
+  border: 1px solid #d3dee6;
+  color: #21535c;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.pubHome details {
+  border-top: 1px solid #e5eaf0;
+}
+.pubHome summary {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 0;
+}
+.pubHome summary span {
+  flex: 1;
+  min-width: 0;
+}
+.pubHome summary:after {
+  content: '+';
+  font-size: 20px;
+}
+.pubHome details[open] summary:after {
+  content: '−';
+}
+.pubHome summary small {
+  display: block;
+  margin-top: 5px;
+}
+.pubHome b {
+  color: #10675f;
+  font-size: 14px;
+}
+.pubHome dl {
+  background: #f3f7fa;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+.pubHome dd {
+  margin: 4px 0 10px;
+  font-family: monospace;
+}
+
+.pubNav {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid #cedde2;
+  padding: 0 0 13px;
+  margin: 0 0 30px;
+  flex-wrap: wrap;
+}
+.pubNav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: #52697a;
+  padding: 11px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.pubNav a[aria-current='page'] {
+  background: #103f49;
+  color: #fff;
+  box-shadow: 0 3px 8px #123f4914;
+}
+.pubHome a {
+  color: #166d64;
+}
+.pubNav a[aria-current='page'] {
+  color: white;
+}
+.pubNav a:hover {
+  background: #e1eeea;
+}
+.pubNav a[aria-current='page']:hover {
+  background: #174d57;
+}
+.pubControls {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.pubControls label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: #53677d;
+}
+.pubControls select {
+  font: inherit;
+  font-size: 14px;
+  background: white;
+  padding: 10px 12px;
+  border: 1px solid #c9d8df;
+  border-radius: 9px;
+  color: #213e53;
+}
+.pubStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin: 0 0 22px;
+}
+.pubStats > div {
+  display: grid;
+  gap: 9px;
+  padding: 22px;
+  background: white;
+  border: 1px solid #dfe8ed;
+  border-radius: 16px;
+}
+.pubStats svg {
+  color: #247b70;
+}
+.pubStats span {
+  font-size: 13px;
+  color: #4f6479;
+}
+.pubStats strong {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.pubStats small {
+  font-size: 12px;
+}
+.pubHome article {
+  min-width: 0;
+}
+.pubTrend {
+  margin-bottom: 22px;
+}
+.pubTrend > svg {
+  width: 100%;
+  height: 180px;
+  display: block;
+  overflow: visible;
+}
+.pubLegend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #53677d;
+  flex-wrap: wrap;
+}
+.pubLegend i {
+  width: 8px;
+  height: 8px;
+  background: #247b70;
+  border-radius: 3px;
+}
+.pubLegend i:nth-of-type(2) {
+  background: #8ba4d7;
+  margin-left: 10px;
+}
+.pubChartDates {
+  display: flex;
+  justify-content: space-between;
+}
+.pubTrend > p {
+  font-size: 13px;
+  min-height: 22px;
+}
+.pubBottom,
+.pubCampaignGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 22px;
+  margin-bottom: 22px;
+}
+.pubBottom > article {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.pubRank {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #edf1f4;
+  padding: 14px 0;
+  font-size: 14px;
+}
+.pubRank span {
+  color: #4f6479;
+}
+.pubAction {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.pubOfferGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.pubOfferGrid article {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.pubOfferGrid .pubAction {
+  margin-top: auto;
+  padding-top: 18px;
+}
+.pubOfferGrid h2 {
+  line-height: 1.4;
+}
+.pubBadge {
+  display: inline-flex;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #19685b;
+  background: #e0f3ec;
+}
+.pubBadgeMuted {
+  color: #705627;
+  background: #f4eddf;
+}
+.pubEvents {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+}
+.pubEvents li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid #edf1f4;
+  padding: 13px 0;
+  font-size: 14px;
+}
+.pubEvents small {
+  display: block;
+  margin-top: 4px;
+}
+.pubCampaignGrid article > h2 {
+  margin-bottom: 18px;
+}
+.pubCampaignGrid h3 {
+  font-size: 15px;
+  margin-top: 26px;
+  margin-bottom: 8px;
+}
+.pubText {
+  white-space: pre-wrap;
+}
+.pubSearch {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  margin-bottom: 24px;
+}
+.pubSearch label {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+}
+.pubSearch input,
+.pubParams input,
+.pubLink textarea {
+  background: white;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid #c5d4de;
+  padding: 11px;
+  border-radius: 9px;
+}
+.pubLink {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0 12px;
+  font-size: 13px;
+  color: #53677d;
+}
+.pubLink textarea {
+  resize: vertical;
+  font-family: monospace;
+  line-height: 1.6;
+  color: #22595f;
+}
+.pubParams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px 0;
+}
+.pubParams label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: #53677d;
+}
+.pubCampaignGrid details {
+  margin-top: 20px;
+}
+.pubLoading {
+  padding: 35px 0;
+}
+@media (max-width: 640px) {
+  .pubNav {
+    gap: 1px;
+  }
+  .pubNav a {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .pubStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pubStats > div {
+    padding: 16px;
+  }
+  .pubStats strong {
+    font-size: 24px;
+  }
+  .pubBottom,
+  .pubCampaignGrid,
+  .pubOfferGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pubPortal header {
+    font-size: 20px;
+  }
+  .pubPortal header small {
+    font-size: 12px;
+    padding-left: 10px;
+    margin-left: 0;
+  }
+  .pubParams {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pubTrend > svg {
+    height: 135px;
+  }
+}

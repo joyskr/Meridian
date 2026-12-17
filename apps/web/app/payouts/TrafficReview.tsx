@@ -125,7 +125,8 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
       </div>
       <p className="panel__muted">
         Holds keep conversions out of payout batches. Warnings alone allow
-        payment. Reports and callbacks continue during review.
+        payment. Agency reports retain held conversions. Publisher access and
+        callbacks wait for release.
       </p>
       <details>
         <summary>How flags work</summary>

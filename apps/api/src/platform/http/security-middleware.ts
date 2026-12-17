@@ -187,6 +187,7 @@ export function requiresCsrfValidation(
   request: Pick<Request, 'method' | 'path' | 'headers'>,
   config: Pick<RuntimeConfig, 'sessionCookieName'>
 ) {
+  if(request.method==='POST' && /^\/publisher\//i.test(request.path))return true;
   if (isSafeMethod(request.method) || isCsrfExemptRoute(request)) {
     return false;
   }
@@ -280,12 +281,12 @@ function resolveRequestLimitPolicy(
     };
   }
 
-  if (isAuthRateLimitedRoute(request)) {
+  if (isAuthRateLimitedRoute(request)|| (request.method==='POST'&&/^\/publisher\/(login|activate)\/?$/i.test(request.path))) {
     return {
       scope: 'auth',
       code: 'auth_rate_limit_exceeded',
       message: 'Authentication rate limit exceeded',
-      key: `auth:${request.path}:${clientIp}`,
+      key: `auth:${request.path.toLowerCase()}:${clientIp}`,
       max: config.authRateLimitMax,
       windowMs: config.authRateLimitWindowMs
     };
@@ -295,11 +296,11 @@ function resolveRequestLimitPolicy(
 }
 
 function buildLoginThrottleKey(
-  request: Pick<Request, 'body'>,
+  request: Pick<Request, 'body' | 'path'>,
   clientIp: string
 ) {
   const email = normalizeEmailForSecurity((request.body as Record<string, unknown> | undefined)?.email);
-  return `login:${clientIp}:${email ?? 'unknown'}`;
+  return `login:${request.path.toLowerCase()}:${clientIp}:${email ?? 'unknown'}`;
 }
 
 function emitRateLimitLog(
@@ -371,7 +372,7 @@ function isPasswordResetRequestRoute(request: Pick<Request, 'method' | 'path'>) 
 }
 
 function isLoginRoute(request: Pick<Request, 'method' | 'path'>) {
-  return request.method === 'POST' && request.path === '/auth/login';
+  return request.method === 'POST' && (request.path === '/auth/login'||/^\/publisher\/login\/?$/i.test(request.path));
 }
 
 function extractOriginFromUrl(value: string | null) {

@@ -224,7 +224,7 @@ export class Integrations {
         );
         if (!same || auth !== locked.callback_auth)
           await client.query(
-            "UPDATE publisher_callbacks SET state='cancelled',auth=NULL WHERE organization_id=$1 AND inherited=true AND assignment_id IN (SELECT id FROM offer_assignments WHERE publisher_id=$2) AND state IN ('pending','failed','sending')",
+            "UPDATE publisher_callbacks SET state='cancelled',auth=NULL WHERE organization_id=$1 AND inherited=true AND assignment_id IN (SELECT id FROM offer_assignments WHERE publisher_id=$2) AND state IN ('pending','failed','sending','held')",
             [org, id]
           );
       } else if (!adv && body.action === 'retry') {
@@ -338,7 +338,7 @@ export class Integrations {
         row.callback_method !== method
       )
         await client.query(
-          "UPDATE publisher_callbacks SET state='cancelled' WHERE assignment_id=$1 AND organization_id=$2 AND state IN ('pending','failed','sending')",
+          "UPDATE publisher_callbacks SET state='cancelled' WHERE assignment_id=$1 AND organization_id=$2 AND state IN ('pending','failed','sending','held')",
           [id, actor.organizationId]
         );
       const host = (url: string | null) => (url ? new URL(url).hostname : null);

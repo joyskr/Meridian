@@ -25,8 +25,8 @@ export async function enqueueCallback(db: Queryable, row: ConversionRecord) {
     return;
   const result = await db.query(
     `SELECT a.callback_mode,a.callback_method,a.callback_url,p.callback_url AS default_url,p.callback_method AS default_method,p.callback_auth,c.* FROM offer_assignments a JOIN publishers p ON p.id=a.publisher_id
- JOIN clicks c ON c.offer_assignment_id=a.id WHERE a.id=$1 AND a.organization_id=$2 AND c.id=$3`,
-    [row.offer_assignment_id, row.organization_id, row.click_id]
+ JOIN clicks c ON c.offer_assignment_id=a.id JOIN publisher_approved_conversions v ON v.click_id=c.id AND v.organization_id=a.organization_id AND v.publisher_id=p.id AND v.id=$4 WHERE a.id=$1 AND a.organization_id=$2 AND c.id=$3`,
+    [row.offer_assignment_id, row.organization_id, row.click_id, row.id]
   );
   const click = result.rows[0];
   if (!click || click.callback_mode === 'disabled') return;
@@ -167,7 +167,14 @@ export async function drainCallbacks(
     } = claimed.rows[0];
 
     let status = 0;
-    const approved = safeTemplate(target);
+    const approved =
+      safeTemplate(target) &&
+      (
+        await db.query(
+          'SELECT id FROM publisher_approved_conversions WHERE id=$1',
+          [id]
+        )
+      ).rows.length === 1;
     if (approved && attempts <= 3) {
       try {
         const current = (

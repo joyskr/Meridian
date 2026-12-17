@@ -150,7 +150,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading'
   );
-  const isPublicRoute = PUBLIC_ROUTES.includes(pathname ?? '/');
+  const isPublicRoute =
+    pathname === '/publisher' ||
+    pathname?.startsWith('/publisher/') ||
+    PUBLIC_ROUTES.includes(pathname ?? '/');
   const isInternalRoute = pathname?.startsWith('/internal') ?? false;
 
   useEffect(() => {

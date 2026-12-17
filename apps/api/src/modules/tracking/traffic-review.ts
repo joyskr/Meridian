@@ -1,3 +1,4 @@
+import { enqueueCallback } from './callbacks.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import { AppError } from '../../platform/http/shared-error.js';
 import { createPublicId } from '../../platform/security/ids.js';
@@ -134,6 +135,24 @@ export class TrafficReview {
           'No pending review found. Refresh the queue.',
           409
         );
+      // Pre-portal jobs can already exist for held conversions. Preserve their idempotency key.
+      await db.query(
+        "UPDATE publisher_callbacks SET state=$1,next_attempt=NOW() WHERE organization_id=$2 AND conversion_id=$3 AND state='held'",
+        [
+          state === 'released' ? 'pending' : 'cancelled',
+          actor.organizationId,
+          id,
+        ]
+      );
+      if (state === 'released') {
+        const conversion = (
+          await db.query<ConversionRecord>(
+            "SELECT * FROM conversions WHERE id=$1 AND organization_id=$2 AND status='finalized'",
+            [id, actor.organizationId]
+          )
+        ).rows[0];
+        if (conversion) await enqueueCallback(db, conversion);
+      }
       await db.query(
         `INSERT INTO audit_logs(id,organization_id,actor_user_id,actor_membership_id,action,entity_type,entity_id,details) VALUES ($1,$2,$3,$4,'traffic_review','conversion',$5,$6)`,
         [

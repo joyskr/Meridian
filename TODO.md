@@ -314,6 +314,8 @@
 - [x] Phase 2 tracking links, redirect macros, advertiser templates and authentication, publisher callbacks, delivery history and isolated simulator
 - [x] Partner integrations 2.1 and 2.2 — organization-managed callbacks, credential lifecycle, HMAC, replay prevention, IP restrictions and delivery controls
 - [x] Phase 2.3 — click and conversion signals, payout holds, review queue and audited decisions
+- [x] Publisher access 2.35 — agency invitations, publisher authentication, permissions and approved conversion details
+- [x] Publisher dashboard and assigned offers (2.36)
 - [x] Refresh onboarding, team, advertiser, publisher, offer and assignment pages with responsive lists and editor panels
 - [x] Keep hooks consistent across login navigation and proxy session requests through the frontend origin
 - [x] Configure production CORS allowlist for `meridian.rovminds.com` and `track.meridian.rovminds.com`

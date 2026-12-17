@@ -9,6 +9,10 @@ export async function createAuthTestContext(configOverrides = {}) {
   const database = newDb({
     autoCreateForeignKeyIndices: true
   });
+  database.public.registerFunction({
+    name:'timezone',args:['text','timestamptz'],returns:'timestamp',
+    implementation:(zone,value)=>{if(zone!=='UTC')throw new Error('Unsupported test timezone');return value;}
+  });
   const adapter = database.adapters.createPg();
   const pool = new adapter.Pool();
   const migrationDirectory = path.join(process.cwd(), 'apps', 'api', 'migrations');

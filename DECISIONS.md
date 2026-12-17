@@ -3041,3 +3041,15 @@ Organization members manage partners without deployment changes. Store high-entr
 ### Traffic review 2.3
 
 Use conservative, fixed indicators for initial triage. The tenth click in 60 seconds for one assignment and hashed IP triggers a burst flag. A server receipt less than two seconds after a click triggers a speed flag. Either alone is advisory. Multiple flags, an automated user agent, negative latency or a high conversion rate trigger a payout hold. Rate counts distinct converted clicks per event among all assignment clicks in the last 24 hours, with at least 20 clicks and a threshold of 80%. Evaluate each conversion at first finalization without retroactive holds. Preserve tracking redirects, callback eligibility and reported conversion amounts. Human decisions are final and audited.
+
+### Publisher portal 2.35
+
+Partner access is an optional extension of the agency-owned publisher record. Email addresses can recur across agencies. The immutable publisher ID selects the login context. Every protected query resolves that publisher through a separate opaque session. Agency permissions remain independent. Publisher credentials, invitations and session tokens are stored as hashes. Suspension revokes sessions and outstanding setup links. Disabling also removes the password.
+
+Use a single SQL view for approved publisher data. Approval currently means finalized with no review, a warning only or an explicit release. Also require both saved booleans for conversion visibility and postback selection. Never recalculate those decisions during financial reprocessing. Selection is independent of HTTP success, retries and whether a destination was configured. Apply this policy to historical records with complete decisions as well. Future publisher reporting must read the same view. Payout approval remains a separate agency operation.
+
+### Publisher dashboard and assigned offers 2.36
+
+Calculate dashboard conversions solely from publisher_approved_conversions, including period totals, top offers and charts. Click metrics count all tracked clicks and include repeats. Group clicks by received click time and conversions by finalized time in UTC. Conversion rate divides approved event count by total clicks in the selected period and may exceed 100% when clicks produce multiple events. Earnings are approved conversion amounts and do not claim payment settlement.
+
+Publishers browse only existing assignments. Campaign details expose public descriptions, terms, restrictions, schedules, event names and publisher rates. Internal profile fields, advertiser identity, advertiser amounts, destination URLs, suppression percentages and credentials are excluded. Generating a link changes query parameters locally and creates no click. Preserve paused and archived assignments for reference while withholding their tracking paths.

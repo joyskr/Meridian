@@ -202,6 +202,7 @@ export class PublisherRepository {
          status, archived_at, created_at, updated_at`,
       [publisherId, status, archivedAt]
     );
+    if(status==='archived')await this.database.query("UPDATE publisher_accounts SET status='disabled',session_hash=NULL,password_hash=NULL,challenge_hash=NULL WHERE publisher_id=$1",[publisherId]);
 
     return result.rows[0] ?? null;
   }

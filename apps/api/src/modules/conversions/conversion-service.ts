@@ -303,6 +303,9 @@ export class ConversionService {
         };
       }
 
+      // Repricing an existing conversion must never resample publisher eligibility.
+      if(existing.status==='finalized' && existing.click_id!==evaluation.click.id)
+        throw new AppError('attribution_changed','conflict','Cannot move a finalized conversion to a different click',409);
       const finalized = await repository.updateConversionToFinalized({
         id: existing.id,
         offerAssignmentId: evaluation.click.offer_assignment_id,
@@ -315,12 +318,12 @@ export class ConversionService {
         publisherTier: evaluation.snapshot.publisherTier,
         publisherTierPercent: evaluation.snapshot.publisherTierPercent,
         assignmentOverrideAmount: evaluation.snapshot.assignmentOverrideAmount,
-        conversionVisibilityPercent: evaluation.snapshot.conversionVisibilityPercent,
-        conversionVisibleToPublisher: evaluation.snapshot.conversionVisibleToPublisher,
-        publisherPostbackPercent: evaluation.snapshot.publisherPostbackPercent,
-        assignmentPostbackPercent: evaluation.snapshot.assignmentPostbackPercent,
-        effectivePostbackPercent: evaluation.snapshot.effectivePostbackPercent,
-        postbackEligible: evaluation.snapshot.postbackEligible,
+        conversionVisibilityPercent: existing.status === 'finalized' ? existing.conversion_visibility_percent! : evaluation.snapshot.conversionVisibilityPercent,
+        conversionVisibleToPublisher: existing.status === 'finalized' ? existing.conversion_visible_to_publisher! : evaluation.snapshot.conversionVisibleToPublisher,
+        publisherPostbackPercent: existing.status === 'finalized' ? existing.publisher_postback_percent! : evaluation.snapshot.publisherPostbackPercent,
+        assignmentPostbackPercent: existing.status === 'finalized' ? existing.assignment_postback_percent! : evaluation.snapshot.assignmentPostbackPercent,
+        effectivePostbackPercent: existing.status === 'finalized' ? existing.effective_postback_percent! : evaluation.snapshot.effectivePostbackPercent,
+        postbackEligible: existing.status === 'finalized' ? existing.postback_eligible! : evaluation.snapshot.postbackEligible,
         finalizedAt: new Date()
       });
 

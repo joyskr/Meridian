@@ -439,7 +439,6 @@
 
 - Publisher Organizations
 - Advertiser Organizations
-- Publisher Portals
 - Advertiser Portals
 - Business Profiles
 - Claim or verification systems
@@ -681,4 +680,18 @@ Migration 020 adds per-assignment publisher callback templates and a durable con
 
 ## Traffic review
 
-Migration 022 records automated user agents and bursts on new clicks. Payouts → Traffic review shows flagged clicks, warnings, pending holds and decisions. Owners and admins can release or exclude a pending conversion with a reason. Both payout preview and batch creation omit pending and excluded records. Reports and callbacks retain finalized conversion semantics. Existing finalized conversions and batches are unchanged. Verify trusted proxy networks before relying on IP signals. Rate checks query the last day of clicks per assignment at first finalization. Monitor query latency on high-volume assignments.
+Migration 022 records automated user agents and bursts on new clicks. Payouts → Traffic review shows flagged clicks, warnings, pending holds and decisions. Owners and admins can release or exclude a pending conversion with a reason. Both payout preview and batch creation omit pending and excluded records. Agency reports retain finalized conversion semantics. See Phase 2.35 for callback holds. Existing finalized conversions and batches are unchanged. Verify trusted proxy networks before relying on IP signals. Rate checks query the last day of clicks per assignment at first finalization. Monitor query latency on high-volume assignments.
+
+## Publisher access 2.35
+
+Migration 023 adds optional accounts linked directly to publisher records and a shared publisher_approved_conversions view. One active session per publisher is supported. Publisher authentication confers no agency membership or agency seat. Owners and admins invite from Publishers, manage read permissions, issue password resets, suspend, resume or disable. Archiving disables access until a fresh invitation. Password setup returns the publisher ID needed for /publisher/login. The initial /publisher page lists approved conversions with expandable details and optional publisher amounts.
+
+On Render, set WEB_ORIGIN to the HTTPS frontend origin, and include that origin in CORS_ALLOWED_ORIGINS when configured. Use a strong SESSION_SECRET. For automatic publisher mail set RESEND_API_KEY and PUBLISHER_EMAIL_FROM to a Resend API key and verified sender. Without both settings the initiating owner or admin receives a single-use link to share securely with the intended recipient. Mail errors require a new link. Do not log or publish links. This configuration applies only to publisher mail.
+
+Phase 2.35 supersedes the Phase 2.3 callback policy. Pending and excluded traffic reviews suppress publisher access and callback dispatch. Previously delivered callbacks cannot be recalled. On release, only eligible conversions enter delivery, subject to current destination settings. The agency ledger and payout calculations keep their existing independent rules.
+
+## Publisher workspace 2.36
+
+/publisher now opens the publisher performance dashboard. /publisher/offers lists assigned campaigns, /publisher/offers/:assignmentId shows campaign details and builds tracking links, and /publisher/conversions retains approved conversion history. All portal pages share publisher navigation and authentication. The dashboard supports 7, 30 and 90 UTC calendar days through the present, with total clicks, approved conversions, conversion rate, earnings, EPC, daily charts and top offers.
+
+Publisher conversion and earnings permissions apply to aggregates as well as record details. Historical earnings use the saved publisher financial snapshot. Campaign event rates show current tier or assignment payouts without exposing advertiser revenue or the agency percentages. Assignment and offer statuses control whether the portal exposes the tracking path. Existing tracking-route behavior still governs delivery. No additional migration beyond 023 is needed for 2.36.
