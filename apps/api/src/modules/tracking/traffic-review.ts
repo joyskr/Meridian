@@ -1,3 +1,9 @@
+import {
+  readPolicy,
+  automated,
+  matchedBlocks,
+  object,
+} from '../fraud/policy.js';
 import { enqueueCallback } from './callbacks.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import { AppError } from '../../platform/http/shared-error.js';
@@ -13,75 +19,178 @@ export async function clickFlags(
     requestIpHash: string | null;
     requestUserAgent: string | null;
     clickedAt: Date;
+    fraudIpHash?: string | null;
+    attribution?: { utm_source: string | null };
   }
 ) {
+  const policy = await readPolicy(db, click.organizationId);
   const flags: string[] = [];
-  if (
-    /bot\b|crawler|spider|headlesschrome|phantomjs|python-requests|curl\/|wget\//i.test(
-      click.requestUserAgent ?? ''
-    )
-  )
-    flags.push('automated_client');
+  if (automated(click.requestUserAgent)) flags.push('automated_client');
+  const blocks = await matchedBlocks(
+    db,
+    click.organizationId,
+    click.fraudIpHash ?? null,
+    click.attribution?.utm_source ?? null
+  );
+  for (const block of blocks) flags.push('blocked_' + block.kind);
   if (click.requestIpHash) {
     const recent = await db.query(
-      'SELECT id FROM clicks WHERE organization_id=$1 AND offer_assignment_id=$2 AND request_ip_hash=$3 AND clicked_at >= $4 LIMIT 9',
+      'SELECT id FROM clicks WHERE organization_id=$1 AND offer_assignment_id=$2 AND request_ip_hash=$3 AND clicked_at >= $4 AND clicked_at <= $5 LIMIT $6',
       [
         click.organizationId,
         click.assignmentId,
         click.requestIpHash,
-        new Date(click.clickedAt.getTime() - 60000),
+        new Date(
+          click.clickedAt.getTime() - policy.settings.burst_seconds * 1000
+        ),
+        click.clickedAt,
+        policy.settings.burst_clicks - 1,
       ]
     );
-    if (recent.rows.length >= 9) flags.push('ip_burst');
+    if (recent.rows.length >= policy.settings.burst_clicks - 1)
+      flags.push('ip_burst');
   }
-  return flags.join(',') || null;
+  return {
+    signals: flags.join(',') || null,
+    policy_version: policy.version,
+    settings: policy.settings,
+  };
 }
+const weights: Record<string, number> = {
+  automated_client: 70,
+  before_click: 70,
+  high_conversion_rate: 70,
+  repeated_click_conversion: 70,
+  ip_burst: 25,
+  fast_conversion: 25,
+  late_conversion: 25,
+  blocked_ip: 100,
+  blocked_source: 100,
+};
 
-// Called once, inside the transaction that first finalizes this conversion.
+// Called only at first finalization, inside the advertiser-serialized intake transaction.
 export async function assessConversion(db: Queryable, row: ConversionRecord) {
-  const {
-    organization_id: org,
-    offer_assignment_id: assignment,
-    click_id: id,
-  } = row;
+  const org = row.organization_id,
+    assignment = row.offer_assignment_id,
+    id = row.click_id;
   if (!assignment || !id) return;
+  const existing = (
+    await db.query('SELECT fraud_assessment FROM conversions WHERE id=$1', [
+      row.id,
+    ])
+  ).rows[0];
+  if (existing?.fraud_assessment) return;
+  const policy = await readPolicy(db, org),
+    settings = policy.settings;
   const click = (
     await db.query(
-      'SELECT risk_flags,clicked_at FROM clicks WHERE organization_id=$1 AND id=$2',
+      'SELECT risk_flags,clicked_at,fraud_ip_hash,fraud_click_snapshot,attribution_utm_source FROM clicks WHERE organization_id=$1 AND id=$2',
       [org, id]
     )
   ).rows[0];
   const flags: string[] = click.risk_flags?.split(',') ?? [];
-  const latency = row.received_at.getTime() - click.clicked_at.getTime();
+  const latency =
+    new Date(row.received_at).getTime() - new Date(click.clicked_at).getTime();
   if (latency < 0) flags.push('before_click');
-  else if (latency < 2000) flags.push('fast_conversion');
-  // Count each click only once per event, even when it generated multiple orders.
+  else if (latency < settings.min_latency_seconds * 1000)
+    flags.push('fast_conversion');
+  else if (
+    settings.max_latency_hours !== null &&
+    latency > settings.max_latency_hours * 3600000
+  )
+    flags.push('late_conversion');
   const cohort = (
     await db.query(
-      `SELECT count(DISTINCT c.id)::int AS clicks,count(DISTINCT v.click_id)::int AS converted
- FROM clicks c LEFT JOIN conversions v ON v.click_id=c.id AND v.organization_id=c.organization_id AND v.status='finalized' AND v.event_type=$4
- WHERE c.organization_id=$1 AND c.offer_assignment_id=$2 AND c.clicked_at >= $3`,
-      [org, assignment, new Date(Date.now() - 86400000), row.event_type]
+      `SELECT COUNT(DISTINCT c.id)::int AS clicks,
+ COUNT(DISTINCT CASE WHEN r.state IS NULL OR r.state<>'excluded' THEN v.click_id ELSE NULL END)::int AS converted
+ FROM clicks c LEFT JOIN conversions v ON v.click_id=c.id AND v.organization_id=c.organization_id AND v.status='finalized' AND v.approval_status<>'rejected' AND v.event_type=$4
+ LEFT JOIN traffic_reviews r ON r.conversion_id=v.id AND r.organization_id=v.organization_id
+ WHERE c.organization_id=$1 AND c.offer_assignment_id=$2 AND c.clicked_at >= $3 AND c.clicked_at <= $5`,
+      [
+        org,
+        assignment,
+        new Date(
+          new Date(row.received_at).getTime() -
+            settings.cvr_window_hours * 3600000
+        ),
+        row.event_type,
+        row.received_at,
+      ]
     )
   ).rows[0];
-  if (cohort.clicks >= 20 && cohort.converted / cohort.clicks >= 0.8)
+  if (
+    cohort.clicks >= settings.cvr_min_clicks &&
+    (cohort.converted / cohort.clicks) * 100 >= settings.cvr_percent
+  )
     flags.push('high_conversion_rate');
-  if (!flags.length) return;
-  const hold =
-    flags.length > 1 ||
-    flags.some((f) =>
-      ['automated_client', 'before_click', 'high_conversion_rate'].includes(f)
+  let sameClickEvents: number | null = null;
+  if (settings.max_conversions_per_click !== null) {
+    sameClickEvents = Number(
+      (
+        await db.query(
+          `SELECT COUNT(*)::int AS total FROM conversions v LEFT JOIN traffic_reviews r ON r.conversion_id=v.id AND r.organization_id=v.organization_id WHERE v.organization_id=$1 AND v.click_id=$2 AND v.event_type=$3 AND v.status='finalized' AND v.approval_status<>'rejected' AND (r.state IS NULL OR r.state<>'excluded')`,
+          [org, id, row.event_type]
+        )
+      ).rows[0].total
     );
+    if (sameClickEvents > settings.max_conversions_per_click)
+      flags.push('repeated_click_conversion');
+  }
+  const blocks = await matchedBlocks(
+    db,
+    org,
+    click.fraud_ip_hash,
+    click.attribution_utm_source
+  );
+  for (const block of blocks) flags.push('blocked_' + block.kind);
+  const signals = [...new Set(flags)],
+    score = Math.min(
+      100,
+      signals.reduce((total, s) => total + (weights[s] ?? 0), 0)
+    );
+  const evidence = {
+    policy: settings,
+    click_assessment: object(click.fraud_click_snapshot),
+    latency_ms: latency,
+    clicks: Number(cohort.clicks),
+    converted: Number(cohort.converted),
+    same_click_events: sameClickEvents,
+    matched_rule_ids: blocks.map((b) => b.id),
+    signals: signals.map((signal) => ({
+      signal,
+      weight: weights[signal] ?? 0,
+    })),
+  };
+  const state =
+    settings.mode === 'review' && score >= settings.hold_score
+      ? 'pending'
+      : 'watch';
   await db.query(
-    'INSERT INTO traffic_reviews(conversion_id,organization_id,signals,latency_ms,clicks,converted,state) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+    'UPDATE conversions SET fraud_assessment=$2 WHERE id=$1 AND fraud_assessment IS NULL',
+    [
+      row.id,
+      JSON.stringify({
+        score,
+        policy_version: policy.version,
+        state: signals.length ? state : 'clear',
+        evidence,
+      }),
+    ]
+  );
+  if (!signals.length) return;
+  await db.query(
+    'INSERT INTO traffic_reviews(conversion_id,organization_id,signals,latency_ms,clicks,converted,state,risk_score,policy_version,evidence) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
     [
       row.id,
       org,
-      flags.join(','),
+      signals.join(','),
       latency,
       cohort.clicks,
       cohort.converted,
-      hold ? 'pending' : 'watch',
+      state,
+      score,
+      policy.version,
+      JSON.stringify(evidence),
     ]
   );
 }

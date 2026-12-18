@@ -1,5 +1,6 @@
 import { CampaignEngine, type Traffic } from '../campaigns/engine.js';
 import { createPublicId } from '../../platform/security/ids.js';
+import { clickGate } from '../fraud/policy.js';
 import { clickFlags } from './traffic-review.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
@@ -29,15 +30,24 @@ export class TrackingRepository {
       [createPublicId('den'), organizationId, id, reason]
     );
   }
-  async metadata(id: string, context: Traffic) {
+  async fraudGate(
+    org: string,
+    ip: string | null,
+    source: string | null,
+    ua: string | null
+  ) {
+    return clickGate(this.database, org, ip, source, ua);
+  }
+  async metadata(id: string, context: Traffic, ip: string | null = null) {
     await this.database.query(
-      'UPDATE clicks SET device=$2,operating_system=$3,country=$4,browser=$5 WHERE id=$1',
+      'UPDATE clicks SET device=$2,operating_system=$3,country=$4,browser=$5,fraud_ip_hash=$6 WHERE id=$1',
       [
         id,
         context.device,
         context.operating_system,
         context.country,
         context.browser,
+        ip,
       ]
     );
   }
@@ -82,12 +92,14 @@ export class TrackingRepository {
     trackingResolutionStatus: 'accepted';
     resolvedRedirectUrl: string;
     requestIpHash: string | null;
+    fraudIpHash?: string | null;
     attribution: ApprovedAttributionParameters;
     requestUserAgent: string | null;
     requestReferer: string | null;
     requestId: string | null;
     clickedAt: Date;
   }) {
+    const flags = await clickFlags(this.database, click);
     const result = await this.database.query<ClickRecord>(
       `INSERT INTO clicks (
          id,
@@ -113,7 +125,7 @@ export class TrackingRepository {
          request_user_agent,
          request_referer,
          request_id,
-         clicked_at,risk_flags
+         clicked_at,risk_flags,fraud_click_snapshot
        )
        VALUES (
          $1,
@@ -139,7 +151,7 @@ export class TrackingRepository {
          CAST($21 AS TEXT),
          CAST($22 AS TEXT),
          CAST($23 AS TEXT),
-         CAST($24 AS TIMESTAMPTZ),$25
+         CAST($24 AS TIMESTAMPTZ),$25,$26
        )
        RETURNING id, organization_id, offer_assignment_id, offer_id, publisher_id, advertiser_id,
          tracking_token_hash, tracking_resolution_status, resolved_redirect_url, request_ip_hash,
@@ -172,7 +184,8 @@ export class TrackingRepository {
         click.requestReferer,
         click.requestId,
         click.clickedAt,
-        await clickFlags(this.database, click),
+        flags.signals,
+        JSON.stringify(flags),
       ]
     );
 

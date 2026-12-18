@@ -11,6 +11,9 @@ type Data = {
 };
 const labels: Record<string, string> = {
   inactive: 'Campaign paused or unavailable',
+  fraud_ip_blocked: 'IP blocked by agency fraud policy',
+  fraud_source_blocked: 'Source blocked by agency fraud policy',
+  fraud_automated_client: 'Automated client blocked by agency fraud policy',
   not_started: 'Scheduled for later',
   ended: 'Schedule ended',
   link_expired: 'Tracking link expired',

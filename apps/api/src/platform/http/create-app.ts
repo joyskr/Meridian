@@ -1,3 +1,4 @@
+import {createFraudRouter} from '../../routes/fraud.js';
 import {createConversionManagementRouter} from '../../routes/conversion-management.js';
 import {createCampaignRouter} from '../../routes/campaigns.js';
 import {createPublisherPortalRouter} from '../../routes/publisher-portal.js';
@@ -47,6 +48,7 @@ export function createApp(
     | 'trafficReview'
     | 'integrations'
     | 'config'
+    | 'fraud'
     | 'campaigns'
     | 'conversionOperations'
   >
@@ -66,6 +68,7 @@ export function createApp(
   app.use(createBillingRouter(runtime));
   app.use(createConversionsRouter(runtime));
   app.use(createCampaignRouter(runtime));
+  app.use(createFraudRouter(runtime));
   app.use(createConversionManagementRouter(runtime));
   app.use(createInternalRouter(runtime));
   app.use(createOrganizationsRouter(runtime));

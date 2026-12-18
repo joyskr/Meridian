@@ -38,6 +38,7 @@ const icons: Record<string, typeof LayoutDashboard> = {
   Offers: Tags,
   Assignments: Link2,
   Payouts: Wallet,
+  'Fraud prevention': ShieldCheck,
   Reports: ChartNoAxesCombined,
   Billing: CreditCard,
   Audit: History,
@@ -95,6 +96,7 @@ const PRIMARY_NAV: NavItem[] = [
 ];
 
 const SECONDARY_NAV: NavItem[] = [
+  {href:'/fraud',label:'Fraud prevention',summary:'Agency risk policies and suspicious traffic review'},
   {
     href: '/payouts',
     label: 'Payouts',

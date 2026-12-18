@@ -3,7 +3,23 @@ import { useState, useEffect } from 'react';
 import { apiFetch, getErrorMessage } from '../../lib/api';
 import './traffic.css';
 
+type Evidence = {
+  policy: {
+    mode: string;
+    hold_score: number;
+    cvr_window_hours: number;
+    max_conversions_per_click: number | null;
+    min_latency_seconds: number;
+    max_latency_hours: number | null;
+  };
+  same_click_events: number | null;
+  matched_rule_ids: string[];
+  signals: { signal: string; weight: number }[];
+};
 type Review = {
+  risk_score?: number | null;
+  policy_version?: number | null;
+  evidence?: Evidence | null;
   conversion_id?: string;
   click_id: string;
   publisher: string;
@@ -33,9 +49,13 @@ const views = {
 };
 const reasons: Record<string, string> = {
   automated_client: 'Bot or scripted client',
-  ip_burst: '10+ clicks from one IP in a minute',
+  ip_burst: 'IP click burst',
+  late_conversion: 'Long click-to-conversion delay',
+  repeated_click_conversion: 'Excess conversions for one click and event',
+  blocked_ip: 'Blocked IP address',
+  blocked_source: 'Blocked traffic source',
   before_click: 'Conversion before click',
-  fast_conversion: 'Under 2 seconds',
+  fast_conversion: 'Short click-to-conversion delay',
   high_conversion_rate: 'High conversion rate',
 };
 export function TrafficReview({ canDecide }: { canDecide: boolean }) {
@@ -131,12 +151,10 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
       <details>
         <summary>How flags work</summary>
         <p>
-          We hold payouts for automated clients, conversions received before the
-          click, multiple signals, or a conversion rate of at least 80% across
-          20 or more clicks. We count distinct clicks for the same assignment
-          and event over 24 hours. Shared networks and fast checkouts can
-          trigger warnings. Verify the order with the advertiser before
-          deciding.
+          Scores use the agency policy in effect when the conversion first
+          finalized. Monitor mode records warnings. Review mode holds scores at
+          or above the saved threshold. Shared networks and fast checkouts can
+          trigger signals. Verify the order with the advertiser before deciding.
         </p>
       </details>
       {error && <p role="alert">{error}</p>}
@@ -167,8 +185,49 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
             <div>
               {row.event_type} · USD {Number(row.publisher_payout).toFixed(2)} ·{' '}
               {(row.latency_ms / 1000).toFixed(2)} s after click ·{' '}
-              {row.converted} of {row.clicks} clicks converted in 24h
+              {row.converted} of {row.clicks} clicks converted in{' '}
+              {row.evidence?.policy.cvr_window_hours ?? 24}h
             </div>
+          )}
+          {row.risk_score != null && (
+            <details className="trafficEvidence">
+              <summary>
+                Risk score {row.risk_score}/100 · policy revision{' '}
+                {row.policy_version}
+              </summary>
+              {row.evidence && (
+                <>
+                  <dl>
+                    <dt>Assessment mode</dt>
+                    <dd>{row.evidence.policy.mode}</dd>
+                    <dt>Hold threshold</dt>
+                    <dd>{row.evidence.policy.hold_score}</dd>
+                    <dt>Minimum latency</dt>
+                    <dd>{row.evidence.policy.min_latency_seconds}s</dd>
+                    <dt>Maximum latency</dt>
+                    <dd>
+                      {row.evidence.policy.max_latency_hours === null
+                        ? 'Disabled'
+                        : row.evidence.policy.max_latency_hours + 'h'}
+                    </dd>
+                    <dt>Conversions on click/event</dt>
+                    <dd>
+                      {row.evidence.same_click_events ?? 'Check disabled'} /{' '}
+                      {row.evidence.policy.max_conversions_per_click ??
+                        'unlimited'}
+                    </dd>
+                    <dt>Matched block rules</dt>
+                    <dd>{row.evidence.matched_rule_ids.length}</dd>
+                  </dl>
+                  {row.evidence.signals.map((signal) => (
+                    <small key={signal.signal}>
+                      {reasons[signal.signal] ?? signal.signal} · +
+                      {signal.weight}
+                    </small>
+                  ))}
+                </>
+              )}
+            </details>
           )}
           <small>
             {row.conversion_id} {row.click_id}

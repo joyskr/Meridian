@@ -1,3 +1,4 @@
+import {ipFingerprint} from '../fraud/policy.js';
 import { classify } from '../campaigns/engine.js';
 import { clickValues, expand } from './templates.js';
 import { AppError } from '../../platform/http/shared-error.js';
@@ -52,7 +53,9 @@ export class TrackingService {
         resolution.publisher_status !== 'active' ||
         resolution.advertiser_status !== 'active' ||
         !resolution.redirect_url;
-      const reason = unavailable ? 'inactive' : gate.reason;
+      const ip = ipFingerprint(requestContext.ipAddress,this.config.sessionSecret);
+      const fraudReason = gate.reason || unavailable ? null : await repository.fraudGate(resolution.organization_id,ip,requestContext.attribution.utm_source,requestContext.userAgent);
+      const reason = unavailable ? 'inactive' : gate.reason ?? fraudReason;
       if (reason) {
         await repository.denied(
           resolution.organization_id,
@@ -79,6 +82,7 @@ export class TrackingService {
           trackingToken,
           this.config.sessionSecret
         ),
+        fraudIpHash: ip,
         trackingResolutionStatus: 'accepted',
         resolvedRedirectUrl: redirectUrl,
         requestIpHash: hashIpAddress(
@@ -92,7 +96,7 @@ export class TrackingService {
         clickedAt: new Date(),
       });
 
-      await repository.metadata(id, context);
+      await repository.metadata(id, context, ip);
       return { click, redirectUrl };
     });
     if (!result.redirectUrl)

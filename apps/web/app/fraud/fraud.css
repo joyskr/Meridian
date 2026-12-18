@@ -1,0 +1,128 @@
+.fraudToolbar,
+.fraudPanel header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fraudPanel {
+  display: grid;
+  gap: 18px;
+}
+.fraudPanel h2,
+.fraudPanel p {
+  margin: 0;
+}
+.fraudPanel p {
+  line-height: 1.65;
+  color: #52627b;
+  font-size: 14px;
+}
+.fraudPanel fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.fraudPanel label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  color: #43536e;
+  font-weight: 600;
+  min-width: 0;
+}
+.fraudPanel .fraudCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fraudFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.fraudStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.fraudStats > div {
+  background: white;
+  border: 1px solid #dfe5ee;
+  border-radius: 14px;
+  padding: 22px;
+  display: grid;
+  gap: 12px;
+}
+.fraudStats span,
+.fraudPanel header > span {
+  font-size: 13px;
+  color: #5c6e84;
+}
+.fraudStats strong {
+  font-size: 23px;
+  color: #233b5a;
+}
+.fraudBlockForm fieldset {
+  grid-template-columns: 1fr 2fr 2fr auto;
+  align-items: end;
+}
+.fraudRules {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.fraudRules li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #e4eaf1;
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+}
+.fraudRules small {
+  display: block;
+  margin-top: 6px;
+  color: #596b84;
+}
+.fraudPanel summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: #294d7e;
+}
+.fraudPanel details p {
+  margin-top: 12px;
+}
+@media (max-width: 1000px) {
+  .fraudFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fraudBlockForm fieldset {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .fraudFields,
+  .fraudStats,
+  .fraudBlockForm fieldset {
+    grid-template-columns: 1fr;
+  }
+  .fraudRules li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .fraudToolbar {
+    align-items: flex-start;
+  }
+  .fraudPanel {
+    overflow-wrap: anywhere;
+  }
+}

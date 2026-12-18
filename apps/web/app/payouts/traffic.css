@@ -70,3 +70,23 @@
 .traffic [role='status']:empty {
   display: none;
 }
+
+.trafficEvidence {
+  display: grid;
+  gap: 8px;
+  background: #f4f7fc;
+  border-radius: 10px;
+  padding: 12px;
+}
+.trafficEvidence dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+.trafficEvidence dt {
+  font-weight: 600;
+}
+.trafficEvidence dd {
+  margin: 0;
+}
