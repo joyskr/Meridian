@@ -107,6 +107,27 @@ function CampaignDetail({ id }: { id: string }) {
               <p className="pubText">
                 {c.terms || 'Contact your agency for terms.'}
               </p>
+              {c.targeting && (
+                <>
+                  <h3>Campaign targeting</h3>
+                  <dl>
+                    {Object.entries(c.targeting).map(([key, values]) => (
+                      <div key={key}>
+                        <dt>{key.replaceAll('_', ' ')}</dt>
+                        <dd>
+                          {values.length ? values.join(', ') : 'Unrestricted'}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p>
+                    Attribution window ·{' '}
+                    {c.attribution_hours
+                      ? c.attribution_hours + ' hours'
+                      : 'No configured limit'}
+                  </p>
+                </>
+              )}
               <h3>Traffic restrictions</h3>
               <p className="pubText">
                 {c.traffic_restrictions ||

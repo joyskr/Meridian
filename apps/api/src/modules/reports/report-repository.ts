@@ -506,7 +506,7 @@ export class ReportRepository {
          FROM conversions
          LEFT JOIN payouts ON payouts.conversion_id = conversions.id
          WHERE conversions.organization_id = $1
-           AND conversions.status = 'finalized'
+           AND conversions.status = 'finalized' AND conversions.approval_status='approved'
            AND conversions.finalized_at IS NOT NULL`,
         [organizationId]
       );
@@ -536,7 +536,7 @@ export class ReportRepository {
        ${joins}
        LEFT JOIN payouts ON payouts.conversion_id = conversions.id
        WHERE conversions.organization_id = $1
-         AND conversions.status = 'finalized'
+         AND conversions.status = 'finalized' AND conversions.approval_status='approved'
          AND conversions.finalized_at IS NOT NULL`,
       [organizationId]
     );

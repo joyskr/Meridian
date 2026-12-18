@@ -29,7 +29,8 @@ export class PayoutService {
 
     try {
       const batchId = await this.repository.withTransaction(async (repository) => {
-        const eligible = await repository.listEligibleFinalizedConversions(actor.organizationId);
+        const lockedAdvertisers = await repository.lockAdvertisers(actor.organizationId);
+        const eligible = await repository.listEligibleFinalizedConversions(actor.organizationId, lockedAdvertisers);
 
         if (eligible.length === 0) {
           throw new AppError(
@@ -348,6 +349,7 @@ export class PayoutService {
     ensurePayoutAdjustAllowed(actor);
 
     const result = await this.repository.withTransaction(async (repository) => {
+      await repository.lockPayout(actor.organizationId,input.payoutId);
       const payout = await repository.findPayout(actor.organizationId, input.payoutId);
 
       if (!payout) {

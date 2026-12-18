@@ -31,6 +31,10 @@ export const reportQuery = z.object({
       'utm_campaign',
       'utm_content',
       'utm_term',
+      'device',
+      'operating_system',
+      'browser',
+      'country',
     ])
     .default('date'),
   from: date.optional(),
@@ -46,6 +50,17 @@ export const reportQuery = z.object({
   utm_campaign: z.string().max(255).optional(),
   utm_content: z.string().max(255).optional(),
   utm_term: z.string().max(255).optional(),
+  device: z.enum(['desktop', 'mobile', 'tablet', 'unknown']).optional(),
+  operating_system: z
+    .enum(['android', 'ios', 'windows', 'macos', 'linux', 'unknown'])
+    .optional(),
+  browser: z
+    .enum(['chrome', 'edge', 'firefox', 'safari', 'opera', 'unknown'])
+    .optional(),
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
   page: z.coerce.number().int().min(0).max(10000000).default(0),
   format: z.enum(['json', 'csv']).default('json'),
 });
@@ -97,16 +112,31 @@ export class PublisherReports {
         filter += ' AND c.attribution_' + key + '=$' + params.length;
       }
     }
+    for (const key of [
+      'device',
+      'operating_system',
+      'browser',
+      'country',
+    ] as const) {
+      if (q[key] !== undefined) {
+        params.push(q[key]);
+        filter += ' AND c.' + key + '=$' + params.length;
+      }
+    }
     const scope = `FROM clicks c JOIN publishers p ON p.id=c.publisher_id AND p.organization_id=c.organization_id JOIN offers o ON o.id=c.offer_id AND o.organization_id=c.organization_id`;
     const clickWhere = `c.publisher_id=$1 AND c.clicked_at >= $2 AND c.clicked_at < $3${filter}`;
-    const conversionScope = `${scope} JOIN publisher_approved_conversions v ON v.click_id=c.id AND v.publisher_id=c.publisher_id AND v.organization_id=c.organization_id`;
+    const conversionScope = `${scope} JOIN publisher_approved_conversions_v2 v ON v.click_id=c.id AND v.publisher_id=c.publisher_id AND v.organization_id=c.organization_id`;
     const conversionWhere = `c.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at < $3${filter}`;
     const key = (time: string) =>
       q.group_by === 'date'
         ? `CAST(timezone('UTC',${time}) AS date)`
         : q.group_by === 'offer'
           ? 'o.id'
-          : `COALESCE(c.attribution_${q.group_by},'')`;
+          : ['device', 'operating_system', 'browser', 'country'].includes(
+                q.group_by
+              )
+            ? `COALESCE(c.${q.group_by},'')`
+            : `COALESCE(c.attribution_${q.group_by},'')`;
     const label = (time: string) =>
       q.group_by === 'offer' ? 'o.name' : key(time);
     const source = `SELECT ${key('c.clicked_at')} AS bucket,${label('c.clicked_at')} AS label,1 AS clicks,0 AS conversions,0 AS earnings ${scope} WHERE ${clickWhere}
@@ -155,14 +185,18 @@ export class PublisherReports {
             'event_type',
             'timestamp',
             ...attributionKeys,
+            'device',
+            'operating_system',
+            'browser',
+            'country',
             ...(q.type === 'conversions' && user.earnings ? ['payout'] : []),
           ].filter((k) => q.type !== 'clicks' || k !== 'event_type');
     const raw =
       q.type === 'performance'
         ? `${grouped} ORDER BY bucket,label`
         : q.type === 'clicks'
-          ? `SELECT c.id AS click_id,o.name AS offer,c.clicked_at AS timestamp,${attributionKeys.map((k) => 'c.attribution_' + k + ' AS ' + k).join(',')} ${scope} WHERE ${clickWhere} ORDER BY c.clicked_at DESC,c.id`
-          : `SELECT v.id AS conversion_id,o.name AS offer,v.event_type,v.finalized_at AS timestamp,${attributionKeys.map((k) => 'c.attribution_' + k + ' AS ' + k).join(',')}${user.earnings ? ',v.publisher_payout AS payout' : ''} ${conversionScope} WHERE ${conversionWhere} ORDER BY v.finalized_at DESC,v.id`;
+          ? `SELECT c.id AS click_id,o.name AS offer,c.clicked_at AS timestamp,c.device,c.operating_system,c.browser,c.country,${attributionKeys.map((k) => 'c.attribution_' + k + ' AS ' + k).join(',')} ${scope} WHERE ${clickWhere} ORDER BY c.clicked_at DESC,c.id`
+          : `SELECT v.id AS conversion_id,o.name AS offer,v.event_type,v.finalized_at AS timestamp,c.device,c.operating_system,c.browser,c.country,${attributionKeys.map((k) => 'c.attribution_' + k + ' AS ' + k).join(',')}${user.earnings ? ',v.publisher_payout AS payout' : ''} ${conversionScope} WHERE ${conversionWhere} ORDER BY v.finalized_at DESC,v.id`;
     const csv = q.format === 'csv';
     params.push(csv ? 10001 : 26, csv ? 0 : q.page * 25);
     const result = (
@@ -213,17 +247,27 @@ export class PublisherReports {
     };
   }
 }
-export function reportCsv(columns: string[], rows: Record<string, unknown>[]) {
-  const cell = (value: unknown) => {
+export function reportCsv(
+  columns: string[],
+  rows: Record<string, unknown>[],
+  numericColumns: string[] = []
+) {
+  const cell = (value: unknown, numeric = false) => {
     let s = value == null ? '' : String(value);
-    if (/^[\s]*[=+\-@]|^[\t\r\n]/.test(s)) s = "'" + s;
+    if (
+      /^[\s]*[=+\-@]|^[\t\r\n]/.test(s) &&
+      !(numeric && /^-?\d+(?:\.\d+)?$/.test(s))
+    )
+      s = "'" + s;
     return '"' + s.replace(/"/g, '""') + '"';
   };
   return (
     '\uFEFF' +
     [
-      columns.map(cell).join(','),
-      ...rows.map((r) => columns.map((c) => cell(r[c])).join(',')),
+      columns.map((c) => cell(c)).join(','),
+      ...rows.map((r) =>
+        columns.map((c) => cell(r[c], numericColumns.includes(c))).join(',')
+      ),
     ].join('\r\n')
   );
 }

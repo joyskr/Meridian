@@ -1,5 +1,6 @@
 'use client';
 
+import {CampaignControls} from '../../components/CampaignControls';
 import { TrackingTools } from './TrackingTools';
 import { Directory, type Editor } from '../../components/Directory';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -375,6 +376,7 @@ export function OfferAssignmentsClient() {
                   {selectedAssignment.assignment.effective_postback_percent}%
                 </p>
               </div>
+              {currentRole&&currentRole!=='viewer'&&<CampaignControls kind="assignments" key={selectedAssignment.assignment.id} id={selectedAssignment.assignment.id} role={currentRole}/>}
               {canManageAssignments && (
                 <TrackingTools
                   key={

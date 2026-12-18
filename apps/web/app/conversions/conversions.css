@@ -1,0 +1,76 @@
+.conversionToolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.conversionFilters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  align-items: end;
+}
+.conversionFilters label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  color: #50647a;
+  text-transform: capitalize;
+}
+.conversionStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.conversionStats > div {
+  display: grid;
+  gap: 9px;
+  padding: 22px;
+  border: 1px solid #dde5ee;
+  border-radius: 13px;
+  background: white;
+  font-size: 13px;
+  color: #5a6c81;
+  text-transform: capitalize;
+}
+.conversionStats strong {
+  font-size: 28px;
+  color: #203651;
+}
+.conversionTable {
+  overflow: auto;
+  max-width: 100%;
+  margin: 18px 0;
+}
+.conversionTable table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 700px;
+  font-size: 13px;
+}
+.conversionTable :is(th, td) {
+  padding: 13px 14px;
+  border-bottom: 1px solid #e4eaf0;
+  text-align: left;
+  vertical-align: top;
+}
+.conversionTable th {
+  background: #f3f7fa;
+  color: #50647a;
+  font-weight: 600;
+}
+.conversionTable small,
+.finance .panel > p > small {
+  display: block;
+  margin-top: 6px;
+  color: #5c6e84;
+}
+@media (max-width: 700px) {
+  .conversionFilters,
+  .conversionStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .conversionFilters label:first-child {
+    grid-column: span 2;
+  }
+}

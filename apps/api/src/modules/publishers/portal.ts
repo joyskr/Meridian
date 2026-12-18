@@ -1,3 +1,8 @@
+import {
+  PublisherFinance,
+  PaymentConfirmations,
+  financeQuery,
+} from './finance.js';
 import type { BillingService } from '../billing/billing-service.js';
 import { PublisherCallbacks, callbackAction } from './callbacks.js';
 import { PublisherReports, reportQuery } from './reports.js';
@@ -35,6 +40,7 @@ export const manageSchema = z.discriminatedUnion('action', [
     email,
     conversions: z.boolean().default(true),
     earnings: z.boolean().default(true),
+    payments: z.boolean().default(true),
     manage_postbacks: z.boolean().default(false),
     retry_postbacks: z.boolean().default(false),
     reports: z.boolean().default(true),
@@ -44,6 +50,7 @@ export const manageSchema = z.discriminatedUnion('action', [
     action: z.literal('permissions'),
     conversions: z.boolean(),
     earnings: z.boolean(),
+    payments: z.boolean().optional(),
     manage_postbacks: z.boolean().optional(),
     retry_postbacks: z.boolean().optional(),
     reports: z.boolean().optional(),
@@ -119,7 +126,7 @@ export class PublisherPortal {
     await this.publisher(this.db, actor, id);
     const account = (
       await this.db.query(
-        'SELECT email,status,conversions,earnings,manage_postbacks,retry_postbacks,reports,export_reports,last_login,challenge_expires FROM publisher_accounts WHERE publisher_id=$1',
+        'SELECT email,status,conversions,earnings,payments,manage_postbacks,retry_postbacks,reports,export_reports,last_login,challenge_expires FROM publisher_accounts WHERE publisher_id=$1',
         [id]
       )
     ).rows[0];
@@ -164,8 +171,8 @@ export class PublisherPortal {
         );
         if (action === 'invite') {
           await db.query(
-            `INSERT INTO publisher_accounts(publisher_id,email,status,conversions,earnings,manage_postbacks,retry_postbacks,reports,export_reports) VALUES ($1,$2,'invited',$3,$4,$5,$6,$7,$8)
- ON CONFLICT(publisher_id) DO UPDATE SET email=$2,status='invited',last_login=NULL,conversions=$3,earnings=$4,manage_postbacks=$5,retry_postbacks=$6,reports=$7,export_reports=$8,password_hash=NULL,session_hash=NULL`,
+            `INSERT INTO publisher_accounts(publisher_id,email,status,conversions,earnings,payments,manage_postbacks,retry_postbacks,reports,export_reports) VALUES ($1,$2,'invited',$3,$4,$9,$5,$6,$7,$8)
+ ON CONFLICT(publisher_id) DO UPDATE SET email=$2,status='invited',last_login=NULL,conversions=$3,earnings=$4,payments=$9,manage_postbacks=$5,retry_postbacks=$6,reports=$7,export_reports=$8,password_hash=NULL,session_hash=NULL`,
             [
               id,
               to,
@@ -175,6 +182,7 @@ export class PublisherPortal {
               input.retry_postbacks,
               input.reports,
               input.export_reports,
+              input.payments,
             ]
           );
         }
@@ -201,7 +209,7 @@ export class PublisherPortal {
           }
 
           await db.query(
-            'UPDATE publisher_accounts SET conversions=$2,earnings=$3,manage_postbacks=COALESCE($4,manage_postbacks),retry_postbacks=COALESCE($5,retry_postbacks),reports=COALESCE($6,reports),export_reports=COALESCE($7,export_reports) WHERE publisher_id=$1',
+            'UPDATE publisher_accounts SET conversions=$2,earnings=$3,manage_postbacks=COALESCE($4,manage_postbacks),retry_postbacks=COALESCE($5,retry_postbacks),reports=COALESCE($6,reports),export_reports=COALESCE($7,export_reports),payments=COALESCE($8,payments) WHERE publisher_id=$1',
             [
               id,
               input.conversions,
@@ -210,6 +218,7 @@ export class PublisherPortal {
               input.retry_postbacks ?? null,
               input.reports ?? null,
               input.export_reports ?? null,
+              input.payments ?? null,
             ]
           );
         } else {
@@ -249,6 +258,7 @@ export class PublisherPortal {
                     retry_postbacks: input.retry_postbacks,
                     reports: input.reports,
                     export_reports: input.export_reports,
+                    payments: input.payments,
                   }
                 : null,
             metadata: { action },
@@ -339,12 +349,25 @@ export class PublisherPortal {
       await this.db.query<
         PublisherIdentity & { publisher: string; agency: string; email: string }
       >(
-        `SELECT p.id AS publisher_id,p.name AS publisher,o.name AS agency,a.email,a.conversions,a.earnings,a.manage_postbacks,a.retry_postbacks,a.reports,a.export_reports FROM publisher_accounts a JOIN publishers p ON p.id=a.publisher_id JOIN organizations o ON o.id=p.organization_id WHERE a.session_hash=$1 AND a.session_expires>NOW() AND a.status='active' AND p.status='active'`,
+        `SELECT p.id AS publisher_id,p.name AS publisher,o.name AS agency,a.email,a.conversions,a.earnings,a.payments,a.manage_postbacks,a.retry_postbacks,a.reports,a.export_reports FROM publisher_accounts a JOIN publishers p ON p.id=a.publisher_id JOIN organizations o ON o.id=p.organization_id WHERE a.session_hash=$1 AND a.session_expires>NOW() AND a.status='active' AND p.status='active'`,
         [this.digest(token)]
       )
     ).rows[0];
     if (!row) throw invalid();
     return row;
+  }
+  async earnings(token: string) {
+    return new PublisherFinance(this.db).earnings(await this.session(token));
+  }
+  async payments(token: string, q: z.infer<typeof financeQuery>, id?: string) {
+    return new PublisherFinance(this.db).payments(
+      await this.session(token),
+      q,
+      id
+    );
+  }
+  paymentConfirmations() {
+    return new PaymentConfirmations(this.db);
   }
   async callbackSettings(token: string, page: number) {
     return this.callbacks.read(await this.session(token), page);
@@ -392,7 +415,7 @@ export class PublisherPortal {
     const rows = (
       await this.db.query(
         `SELECT v.id,v.click_id,v.event_type,v.finalized_at,o.name AS offer,CASE WHEN a.earnings THEN v.publisher_payout ELSE NULL END AS payout
- FROM publisher_approved_conversions v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id JOIN publisher_accounts a ON a.publisher_id=p.id JOIN offers o ON o.id=v.offer_id AND o.organization_id=p.organization_id
+ FROM publisher_approved_conversions_v2 v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id JOIN publisher_accounts a ON a.publisher_id=p.id JOIN offers o ON o.id=v.offer_id AND o.organization_id=p.organization_id
  WHERE a.session_hash=$1 AND a.session_expires>NOW() AND a.status='active' AND p.status='active' AND a.conversions=true
  ${id ? 'AND v.id=$2' : 'ORDER BY v.finalized_at DESC,v.id DESC LIMIT 26 OFFSET $2'}`,
         params

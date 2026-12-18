@@ -7,6 +7,7 @@ const envSchema = z.object({
     .string()
     .regex(/^[0-9a-fA-F]{64}$/)
     .optional(),
+  TRUSTED_COUNTRY_HEADER:z.string().regex(/^[a-zA-Z0-9-]+$/).optional(),
   TRUSTED_PROXY_CIDRS: z.string().default(''),
   API_PORT: z.coerce.number().int().positive().default(3001),
   PORT: z.coerce.number().int().positive().optional(),
@@ -63,6 +64,7 @@ export type RuntimeConfig = {
   publisherFrom?:string;
   encryptionKey?: string;
   trustedProxies: string[];
+  trustedCountryHeader?:string;
   apiPort: number;
   webOrigin: string;
   corsAllowedOrigins: string[];
@@ -103,6 +105,7 @@ export function readRuntimeConfig(
   return {
     resendKey:parsed.RESEND_API_KEY, publisherFrom:parsed.PUBLISHER_EMAIL_FROM,
     encryptionKey: parsed.ENCRYPTION_KEY,
+    trustedCountryHeader:parsed.TRUSTED_COUNTRY_HEADER?.toLowerCase(),
     trustedProxies: parseOriginList(parsed.TRUSTED_PROXY_CIDRS),
     apiPort,
     webOrigin: parsed.WEB_ORIGIN,

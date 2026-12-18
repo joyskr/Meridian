@@ -604,3 +604,57 @@
     align-items: stretch;
   }
 }
+
+.pubFinanceFilter {
+  display: grid;
+  max-width: 360px;
+  gap: 7px;
+  margin: 20px 0;
+  font-size: 13px;
+  color: #53677d;
+}
+.pubFinanceFilter select {
+  font: inherit;
+  padding: 11px;
+  border: 1px solid #c5d4de;
+  border-radius: 9px;
+  background: white;
+  color: #173747;
+}
+.pubPaymentFacts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 18px 0 !important;
+  background: transparent !important;
+}
+.pubPaymentFacts dt {
+  color: #53677d;
+  font-size: 13px;
+}
+.pubPaymentFacts dd {
+  margin: 0 !important;
+  font: inherit !important;
+  font-weight: 600 !important;
+  font-size: 14px !important;
+  text-align: right;
+}
+.pubStatementStats {
+  margin-top: 20px;
+}
+.pubStatementStats strong {
+  font-size: 23px;
+}
+.pubStatementLines {
+  margin-top: 22px;
+}
+.pubStatementLines td small {
+  display: block;
+  margin-top: 6px;
+}
+
+@media (min-width: 1000px) {
+  .pubStatementStats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

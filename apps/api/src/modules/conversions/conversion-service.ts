@@ -13,7 +13,7 @@ import type {
   ConversionWithRelationsRecord,
   NormalizedConversionInput,
   PersistedConversionRejectionReason,
-  PublisherPayoutSource
+  PublisherPayoutSource,
 } from './conversion-types.js';
 
 type FinalizedSnapshot = {
@@ -39,7 +39,10 @@ export class ConversionService {
     input: NormalizedConversionInput
   ) {
     return this.repository.withTransaction(async (repository) => {
-      const advertiser = await repository.findAdvertiserSource(input.advertiserId);
+      await repository.lockAdvertiser(input.advertiserId);
+      const advertiser = await repository.findAdvertiserSource(
+        input.advertiserId
+      );
 
       if (!advertiser) {
         throw new AppError(
@@ -54,7 +57,7 @@ export class ConversionService {
       if (duplicate) {
         return {
           outcome: 'duplicate' as const,
-          conversion: presentPublicConversion(duplicate)
+          conversion: presentPublicConversion(duplicate),
         };
       }
 
@@ -80,7 +83,7 @@ export class ConversionService {
         rejectionReason: null,
         occurredAt: input.occurredAt,
         receivedAt: new Date(),
-        finalizedAt: null
+        finalizedAt: null,
       });
 
       const evaluation = await evaluateConversion(repository, received, input);
@@ -92,7 +95,7 @@ export class ConversionService {
           clickId: evaluation.click?.id ?? null,
           offerId: evaluation.click?.offer_id ?? null,
           publisherId: evaluation.click?.publisher_id ?? null,
-          rejectionReason: evaluation.reason
+          rejectionReason: evaluation.reason,
         });
 
         if (!rejected) {
@@ -106,7 +109,7 @@ export class ConversionService {
 
         return {
           outcome: 'created' as const,
-          conversion: presentPublicConversion(rejected)
+          conversion: presentPublicConversion(rejected),
         };
       }
 
@@ -122,13 +125,16 @@ export class ConversionService {
         publisherTier: evaluation.snapshot.publisherTier,
         publisherTierPercent: evaluation.snapshot.publisherTierPercent,
         assignmentOverrideAmount: evaluation.snapshot.assignmentOverrideAmount,
-        conversionVisibilityPercent: evaluation.snapshot.conversionVisibilityPercent,
-        conversionVisibleToPublisher: evaluation.snapshot.conversionVisibleToPublisher,
+        conversionVisibilityPercent:
+          evaluation.snapshot.conversionVisibilityPercent,
+        conversionVisibleToPublisher:
+          evaluation.snapshot.conversionVisibleToPublisher,
         publisherPostbackPercent: evaluation.snapshot.publisherPostbackPercent,
-        assignmentPostbackPercent: evaluation.snapshot.assignmentPostbackPercent,
+        assignmentPostbackPercent:
+          evaluation.snapshot.assignmentPostbackPercent,
         effectivePostbackPercent: evaluation.snapshot.effectivePostbackPercent,
         postbackEligible: evaluation.snapshot.postbackEligible,
-        finalizedAt: new Date()
+        finalizedAt: new Date(),
       });
 
       if (!finalized) {
@@ -143,7 +149,7 @@ export class ConversionService {
       await repository.enqueue(finalized);
       return {
         outcome: 'created' as const,
-        conversion: presentPublicConversion(finalized)
+        conversion: presentPublicConversion(finalized),
       };
     });
   }
@@ -160,24 +166,35 @@ export class ConversionService {
   ) {
     ensureConversionReadAllowed(actor);
 
-    const conversions = await this.repository.listConversions(actor.organizationId, filters);
+    const conversions = await this.repository.listConversions(
+      actor.organizationId,
+      filters
+    );
 
     return {
-      conversions: conversions.map(presentConversionListItem)
+      conversions: conversions.map(presentConversionListItem),
     };
   }
 
   async getConversion(actor: OrganizationActor, conversionId: string) {
     ensureConversionReadAllowed(actor);
 
-    const conversion = await this.repository.findConversion(actor.organizationId, conversionId);
+    const conversion = await this.repository.findConversion(
+      actor.organizationId,
+      conversionId
+    );
 
     if (!conversion) {
-      throw new AppError('conversion_not_found', 'not_found', 'Conversion not found', 404);
+      throw new AppError(
+        'conversion_not_found',
+        'not_found',
+        'Conversion not found',
+        404
+      );
     }
 
     return {
-      conversion: presentConversionDetail(conversion)
+      conversion: presentConversionDetail(conversion),
     };
   }
 
@@ -185,13 +202,27 @@ export class ConversionService {
     ensureConversionReprocessAllowed(actor);
 
     const result = await this.repository.withTransaction(async (repository) => {
-      const existing = await repository.findConversion(actor.organizationId, conversionId);
+      let existing = await repository.findConversion(
+        actor.organizationId,
+        conversionId
+      );
 
       if (!existing) {
-        throw new AppError('conversion_not_found', 'not_found', 'Conversion not found', 404);
+        throw new AppError(
+          'conversion_not_found',
+          'not_found',
+          'Conversion not found',
+          404
+        );
       }
 
-      const payoutReservation = await repository.findPayoutReservationByConversionId(existing.id);
+      await repository.lockAdvertiser(existing.advertiser_id);
+      existing = (await repository.findConversion(
+        actor.organizationId,
+        conversionId
+      ))!;
+      const payoutReservation =
+        await repository.findPayoutReservationByConversionId(existing.id);
 
       if (payoutReservation) {
         const snapshot = buildAuditSnapshot(existing);
@@ -211,8 +242,8 @@ export class ConversionService {
             failure_reason: 'payout_locked',
             payout_reservation: payoutReservation,
             previous_snapshot: snapshot,
-            next_snapshot: snapshot
-          })
+            next_snapshot: snapshot,
+          }),
         });
 
         return {
@@ -223,8 +254,8 @@ export class ConversionService {
           details: {
             batch_id: payoutReservation.batch_id,
             batch_status: payoutReservation.batch_status,
-            payout_id: payoutReservation.payout_id
-          }
+            payout_id: payoutReservation.payout_id,
+          },
         };
       }
 
@@ -243,15 +274,15 @@ export class ConversionService {
             next_status: existing.status,
             failure_reason: 'invalid_state',
             previous_snapshot: buildAuditSnapshot(existing),
-            next_snapshot: buildAuditSnapshot(existing)
-          })
+            next_snapshot: buildAuditSnapshot(existing),
+          }),
         });
 
         return {
           ok: false as const,
           code: 'conversion_reprocess_invalid_state',
           message: 'Received conversions cannot be manually reprocessed in MVP',
-          details: undefined
+          details: undefined,
         };
       }
 
@@ -267,8 +298,8 @@ export class ConversionService {
           sub2: existing.lookup_sub2,
           sub3: existing.lookup_sub3,
           sub4: existing.lookup_sub4,
-          sub5: existing.lookup_sub5
-        }
+          sub5: existing.lookup_sub5,
+        },
       };
 
       const evaluation = await evaluateConversion(repository, existing, input);
@@ -289,23 +320,32 @@ export class ConversionService {
             next_status: existing.status,
             failure_reason: evaluation.reason,
             previous_snapshot: previousSnapshot,
-            next_snapshot: previousSnapshot
-          })
+            next_snapshot: previousSnapshot,
+          }),
         });
 
         return {
           ok: false as const,
           code: 'conversion_reprocess_unresolved',
-          message: 'Manual reprocessing did not produce a valid finalized conversion',
+          message:
+            'Manual reprocessing did not produce a valid finalized conversion',
           details: {
-            failure_reason: evaluation.reason
-          }
+            failure_reason: evaluation.reason,
+          },
         };
       }
 
       // Repricing an existing conversion must never resample publisher eligibility.
-      if(existing.status==='finalized' && existing.click_id!==evaluation.click.id)
-        throw new AppError('attribution_changed','conflict','Cannot move a finalized conversion to a different click',409);
+      if (
+        existing.status === 'finalized' &&
+        existing.click_id !== evaluation.click.id
+      )
+        throw new AppError(
+          'attribution_changed',
+          'conflict',
+          'Cannot move a finalized conversion to a different click',
+          409
+        );
       const finalized = await repository.updateConversionToFinalized({
         id: existing.id,
         offerAssignmentId: evaluation.click.offer_assignment_id,
@@ -318,13 +358,31 @@ export class ConversionService {
         publisherTier: evaluation.snapshot.publisherTier,
         publisherTierPercent: evaluation.snapshot.publisherTierPercent,
         assignmentOverrideAmount: evaluation.snapshot.assignmentOverrideAmount,
-        conversionVisibilityPercent: existing.status === 'finalized' ? existing.conversion_visibility_percent! : evaluation.snapshot.conversionVisibilityPercent,
-        conversionVisibleToPublisher: existing.status === 'finalized' ? existing.conversion_visible_to_publisher! : evaluation.snapshot.conversionVisibleToPublisher,
-        publisherPostbackPercent: existing.status === 'finalized' ? existing.publisher_postback_percent! : evaluation.snapshot.publisherPostbackPercent,
-        assignmentPostbackPercent: existing.status === 'finalized' ? existing.assignment_postback_percent! : evaluation.snapshot.assignmentPostbackPercent,
-        effectivePostbackPercent: existing.status === 'finalized' ? existing.effective_postback_percent! : evaluation.snapshot.effectivePostbackPercent,
-        postbackEligible: existing.status === 'finalized' ? existing.postback_eligible! : evaluation.snapshot.postbackEligible,
-        finalizedAt: new Date()
+        conversionVisibilityPercent:
+          existing.status === 'finalized'
+            ? existing.conversion_visibility_percent!
+            : evaluation.snapshot.conversionVisibilityPercent,
+        conversionVisibleToPublisher:
+          existing.status === 'finalized'
+            ? existing.conversion_visible_to_publisher!
+            : evaluation.snapshot.conversionVisibleToPublisher,
+        publisherPostbackPercent:
+          existing.status === 'finalized'
+            ? existing.publisher_postback_percent!
+            : evaluation.snapshot.publisherPostbackPercent,
+        assignmentPostbackPercent:
+          existing.status === 'finalized'
+            ? existing.assignment_postback_percent!
+            : evaluation.snapshot.assignmentPostbackPercent,
+        effectivePostbackPercent:
+          existing.status === 'finalized'
+            ? existing.effective_postback_percent!
+            : evaluation.snapshot.effectivePostbackPercent,
+        postbackEligible:
+          existing.status === 'finalized'
+            ? existing.postback_eligible!
+            : evaluation.snapshot.postbackEligible,
+        finalizedAt: new Date(),
       });
 
       if (!finalized) {
@@ -336,7 +394,7 @@ export class ConversionService {
         );
       }
 
-      if(existing.status==='rejected') await repository.enqueue(finalized);
+      if (existing.status === 'rejected') await repository.enqueue(finalized);
       await repository.createAuditLog({
         id: createPublicId('aud'),
         organizationId: actor.organizationId,
@@ -353,11 +411,14 @@ export class ConversionService {
           previous_status: existing.status,
           next_status: finalized.status,
           previous_snapshot: previousSnapshot,
-          next_snapshot: buildAuditSnapshot(finalized)
-        })
+          next_snapshot: buildAuditSnapshot(finalized),
+        }),
       });
 
-      const refreshed = await repository.findConversion(actor.organizationId, finalized.id);
+      const refreshed = await repository.findConversion(
+        actor.organizationId,
+        finalized.id
+      );
 
       if (!refreshed) {
         throw new AppError(
@@ -370,16 +431,22 @@ export class ConversionService {
 
       return {
         ok: true as const,
-        conversion: presentConversionDetail(refreshed)
+        conversion: presentConversionDetail(refreshed),
       };
     });
 
     if (!result.ok) {
-      throw new AppError(result.code, 'business_rule', result.message, 422, result.details);
+      throw new AppError(
+        result.code,
+        'business_rule',
+        result.message,
+        422,
+        result.details
+      );
     }
 
     return {
-      conversion: result.conversion
+      conversion: result.conversion,
     };
   }
 }
@@ -388,22 +455,26 @@ async function findDuplicateConversion(
   repository: ConversionRepository,
   input: NormalizedConversionInput
 ) {
-  if (input.externalEventId) {
-    const duplicateByExternalId = await repository.findExistingByExternalEventId(
-      input.advertiserId,
-      input.externalEventId
+  const external = input.externalEventId
+    ? await repository.findExistingByExternalEventId(
+        input.advertiserId,
+        input.externalEventId
+      )
+    : null;
+  const idempotent = input.idempotencyKey
+    ? await repository.findExistingByIdempotencyKey(
+        input.advertiserId,
+        input.idempotencyKey
+      )
+    : null;
+  if (external && idempotent && external.id !== idempotent.id)
+    throw new AppError(
+      'conflicting_event_identity',
+      'conflict',
+      'The supplied event identifiers belong to different conversions',
+      409
     );
-
-    if (duplicateByExternalId) {
-      return duplicateByExternalId;
-    }
-  }
-
-  if (input.idempotencyKey) {
-    return repository.findExistingByIdempotencyKey(input.advertiserId, input.idempotencyKey);
-  }
-
-  return null;
+  return external ?? idempotent;
 }
 
 async function evaluateConversion(
@@ -411,27 +482,41 @@ async function evaluateConversion(
   conversion: ConversionRecord,
   input: NormalizedConversionInput
 ): Promise<
-  | { ok: true; click: ConversionClickLookupRecord; snapshot: FinalizedSnapshot }
+  | {
+      ok: true;
+      click: ConversionClickLookupRecord;
+      snapshot: FinalizedSnapshot;
+    }
   | {
       ok: false;
       reason: PersistedConversionRejectionReason;
       click?: ConversionClickLookupRecord;
     }
 > {
-  const lookupResult = await resolveClickLookup(repository, input.advertiserId, input.lookupInputs);
+  const lookupResult = await resolveClickLookup(
+    repository,
+    input.advertiserId,
+    input.lookupInputs,
+    conversion
+  );
 
   if (!lookupResult.ok) {
     return lookupResult;
   }
 
   const click = lookupResult.click;
-  const eventDefinition = await repository.findOfferEventDefinition(click.offer_id, input.eventType);
+  const expiration = await repository.campaign().attribution(click, conversion);
+  if (expiration) return { ok: false, reason: expiration, click };
+  const eventDefinition = await repository.findOfferEventDefinition(
+    click.offer_id,
+    input.eventType
+  );
 
   if (!eventDefinition) {
     return {
       ok: false,
       reason: 'unknown_event_type',
-      click
+      click,
     };
   }
 
@@ -449,20 +534,35 @@ async function evaluateConversion(
     );
   }
 
-  return {
-    ok: true,
-    click,
-    snapshot: buildFinalizedSnapshot(conversion.id, finalizationContext, eventDefinition)
-  };
+  const snapshot = buildFinalizedSnapshot(
+    conversion.id,
+    finalizationContext,
+    eventDefinition
+  );
+  const limit = await repository
+    .campaign()
+    .reserve(
+      click,
+      conversion,
+      snapshot.advertiserPayout,
+      !!input.lookupInputs.click_id
+    );
+  if (limit) return { ok: false, reason: limit, click };
+  return { ok: true, click, snapshot };
 }
 
 async function resolveClickLookup(
   repository: ConversionRepository,
   advertiserId: string,
-  lookupInputs: ConversionLookupInputs
+  lookupInputs: ConversionLookupInputs,
+  record: ConversionRecord
 ): Promise<
   | { ok: true; click: ConversionClickLookupRecord }
-  | { ok: false; reason: PersistedConversionRejectionReason; click?: ConversionClickLookupRecord }
+  | {
+      ok: false;
+      reason: PersistedConversionRejectionReason;
+      click?: ConversionClickLookupRecord;
+    }
 > {
   if (lookupInputs.click_id) {
     const click = await repository.findClickById(lookupInputs.click_id);
@@ -475,13 +575,13 @@ async function resolveClickLookup(
       return { ok: false, reason: 'attribution_conflict' };
     }
 
-    const conflict = await ensureSupplementalLookupConsistency(repository, advertiserId, click, lookupInputs, [
-      'sub1',
-      'sub2',
-      'sub3',
-      'sub4',
-      'sub5'
-    ]);
+    const conflict = await ensureSupplementalLookupConsistency(
+      repository,
+      advertiserId,
+      click,
+      lookupInputs,
+      ['sub1', 'sub2', 'sub3', 'sub4', 'sub5']
+    );
 
     if (conflict) {
       return { ok: false, reason: 'attribution_conflict', click };
@@ -495,7 +595,7 @@ async function resolveClickLookup(
     ['sub2', lookupInputs.sub2],
     ['sub3', lookupInputs.sub3],
     ['sub4', lookupInputs.sub4],
-    ['sub5', lookupInputs.sub5]
+    ['sub5', lookupInputs.sub5],
   ] as const;
 
   for (const [field, value] of prioritizedLookups) {
@@ -513,6 +613,22 @@ async function resolveClickLookup(
       continue;
     }
 
+    const selected = await repository
+      .campaign()
+      .select(advertiserId, toAttributionFieldName(field), value, record);
+    if (selected) {
+      if (
+        prioritizedLookups.some(
+          ([key, input]) =>
+            input &&
+            selected[
+              ('attribution_' + key) as keyof ConversionClickLookupRecord
+            ] !== input
+        )
+      )
+        return { ok: false, reason: 'attribution_conflict', click: selected };
+      return { ok: true, click: selected };
+    }
     if (matches.length > 1) {
       return { ok: false, reason: 'attribution_conflict' };
     }
@@ -553,9 +669,14 @@ async function ensureSupplementalLookupConsistency(
       continue;
     }
 
+    const property = toAttributionFieldName(field);
+    if (Object.hasOwn(click, property)) {
+      if (click[property] !== value) return true;
+      continue;
+    }
     const matches = await repository.findClicksByAttributionField(
       advertiserId,
-      toAttributionFieldName(field),
+      property,
       value
     );
 
@@ -567,7 +688,9 @@ async function ensureSupplementalLookupConsistency(
   return false;
 }
 
-function toAttributionFieldName(field: 'sub1' | 'sub2' | 'sub3' | 'sub4' | 'sub5') {
+function toAttributionFieldName(
+  field: 'sub1' | 'sub2' | 'sub3' | 'sub4' | 'sub5'
+) {
   switch (field) {
     case 'sub1':
       return 'attribution_sub1';
@@ -596,7 +719,7 @@ export function buildFinalizedSnapshot(
     : 'publisher_tier';
   const publisherPayout =
     publisherPayoutSource === 'assignment_override'
-      ? assignmentOverrideAmount ?? advertiserPayout
+      ? (assignmentOverrideAmount ?? advertiserPayout)
       : applyPercent(advertiserPayout, context.publisher_tier_percent);
   const conversionVisibleToPublisher = evaluateDeterministicPercent(
     conversionId,
@@ -627,7 +750,7 @@ export function buildFinalizedSnapshot(
     publisherPostbackPercent: context.publisher_postback_percent,
     assignmentPostbackPercent: context.assignment_postback_percent,
     effectivePostbackPercent,
-    postbackEligible
+    postbackEligible,
   };
 }
 
@@ -724,9 +847,13 @@ function presentPublicConversion(conversion: ConversionRecord) {
     idempotency_key: conversion.idempotency_key,
     status: conversion.status,
     rejection_reason: conversion.rejection_reason,
-    occurred_at: conversion.occurred_at ? conversion.occurred_at.toISOString() : null,
+    occurred_at: conversion.occurred_at
+      ? conversion.occurred_at.toISOString()
+      : null,
     received_at: conversion.received_at.toISOString(),
-    finalized_at: conversion.finalized_at ? conversion.finalized_at.toISOString() : null
+    finalized_at: conversion.finalized_at
+      ? conversion.finalized_at.toISOString()
+      : null,
   };
 }
 
@@ -735,37 +862,41 @@ function presentConversionListItem(conversion: ConversionWithRelationsRecord) {
     id: conversion.id,
     advertiser: {
       id: conversion.advertiser_id,
-      name: conversion.advertiser_name
+      name: conversion.advertiser_name,
     },
     offer: conversion.offer_id
       ? {
           id: conversion.offer_id,
-          name: conversion.offer_name
+          name: conversion.offer_name,
         }
       : null,
     publisher: conversion.publisher_id
       ? {
           id: conversion.publisher_id,
-          name: conversion.publisher_name
+          name: conversion.publisher_name,
         }
       : null,
     assignment: conversion.offer_assignment_id
       ? {
-          id: conversion.offer_assignment_id
+          id: conversion.offer_assignment_id,
         }
       : null,
     click: conversion.click_id
       ? {
-          id: conversion.click_id
+          id: conversion.click_id,
         }
       : null,
     source_surface: conversion.source_surface,
     event_type: conversion.event_type,
     status: conversion.status,
     rejection_reason: conversion.rejection_reason,
-    occurred_at: conversion.occurred_at ? conversion.occurred_at.toISOString() : null,
+    occurred_at: conversion.occurred_at
+      ? conversion.occurred_at.toISOString()
+      : null,
     received_at: conversion.received_at.toISOString(),
-    finalized_at: conversion.finalized_at ? conversion.finalized_at.toISOString() : null
+    finalized_at: conversion.finalized_at
+      ? conversion.finalized_at.toISOString()
+      : null,
   };
 }
 
@@ -780,7 +911,7 @@ function presentConversionDetail(conversion: ConversionWithRelationsRecord) {
       sub2: conversion.lookup_sub2,
       sub3: conversion.lookup_sub3,
       sub4: conversion.lookup_sub4,
-      sub5: conversion.lookup_sub5
+      sub5: conversion.lookup_sub5,
     },
     financial_snapshot: {
       advertiser_payout: presentMoney(conversion.advertiser_payout),
@@ -788,18 +919,21 @@ function presentConversionDetail(conversion: ConversionWithRelationsRecord) {
       publisher_payout_source: conversion.publisher_payout_source,
       publisher_tier: conversion.publisher_tier,
       publisher_tier_percent: conversion.publisher_tier_percent,
-      assignment_override_amount: presentMoney(conversion.assignment_override_amount)
+      assignment_override_amount: presentMoney(
+        conversion.assignment_override_amount
+      ),
     },
     visibility_snapshot: {
       conversion_visibility_percent: conversion.conversion_visibility_percent,
-      conversion_visible_to_publisher: conversion.conversion_visible_to_publisher
+      conversion_visible_to_publisher:
+        conversion.conversion_visible_to_publisher,
     },
     postback_snapshot: {
       publisher_postback_percent: conversion.publisher_postback_percent,
       assignment_postback_percent: conversion.assignment_postback_percent,
       effective_postback_percent: conversion.effective_postback_percent,
-      postback_eligible: conversion.postback_eligible
-    }
+      postback_eligible: conversion.postback_eligible,
+    },
   };
 }
 
@@ -822,18 +956,21 @@ function buildAuditSnapshot(conversion: ConversionRecord) {
       publisher_payout_source: conversion.publisher_payout_source,
       publisher_tier: conversion.publisher_tier,
       publisher_tier_percent: conversion.publisher_tier_percent,
-      assignment_override_amount: presentMoney(conversion.assignment_override_amount)
+      assignment_override_amount: presentMoney(
+        conversion.assignment_override_amount
+      ),
     },
     visibility_snapshot: {
       conversion_visibility_percent: conversion.conversion_visibility_percent,
-      conversion_visible_to_publisher: conversion.conversion_visible_to_publisher
+      conversion_visible_to_publisher:
+        conversion.conversion_visible_to_publisher,
     },
     postback_snapshot: {
       publisher_postback_percent: conversion.publisher_postback_percent,
       assignment_postback_percent: conversion.assignment_postback_percent,
       effective_postback_percent: conversion.effective_postback_percent,
-      postback_eligible: conversion.postback_eligible
-    }
+      postback_eligible: conversion.postback_eligible,
+    },
   };
 }
 

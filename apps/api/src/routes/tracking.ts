@@ -1,3 +1,4 @@
+import {verifiedCountry} from '../modules/campaigns/engine.js';
 import type { TrafficReview } from '../modules/tracking/traffic-review.js';
 import { partnerSchema } from '../modules/tracking/integrations.js';
 import { z } from 'zod';
@@ -44,6 +45,7 @@ export function createTrackingRouter({
           userAgent: request.header('user-agent') ?? null,
           referer: request.header('referer') ?? null,
           requestId: response.locals.requestId ?? null,
+          country:verifiedCountry(config,request.socket.remoteAddress,config.trustedCountryHeader?request.header(config.trustedCountryHeader):undefined),
         }
       );
 

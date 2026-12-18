@@ -1,5 +1,6 @@
 'use client';
 
+import {CampaignControls} from '../../components/CampaignControls';
 import {
   ProfileFields,
   RecordSummary,
@@ -409,6 +410,7 @@ export function OffersClient() {
                     Duplicate offer
                   </button>
                 )}
+                {currentRole&&currentRole!=='viewer'&&<CampaignControls kind="offers" key={selectedOffer.offer.id} id={selectedOffer.offer.id} role={currentRole}/>}
                 <RecordSummary
                   kind="Offers"
                   id={selectedOffer.offer.id}

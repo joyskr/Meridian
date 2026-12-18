@@ -1,4 +1,5 @@
 'use client';
+import { PaymentConfirmation } from './PaymentConfirmation';
 import { TrafficReview } from './TrafficReview';
 import { Finance } from '../../components/Finance';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -61,6 +62,10 @@ export function PayoutsClient() {
     EMPTY_ADJUSTMENT_FORM
   );
   const [loading, setLoading] = useState(true);
+  const [preview, setPreview] = useState<{
+    payout_count: number;
+    publisher_payout_total: string;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,7 +128,11 @@ export function PayoutsClient() {
 
       const nextPayoutId =
         selectedPayoutId ??
-        selectedPayout?.payout.id ??
+        (batchResponse.batch.payouts.some(
+          (p) => p.id === selectedPayout?.payout.id
+        )
+          ? selectedPayout?.payout.id
+          : undefined) ??
         batchResponse.batch.payouts[0]?.id ??
         null;
 
@@ -219,6 +228,65 @@ export function PayoutsClient() {
     }
   }
 
+  async function previewBatch() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const r = await apiFetch<{
+        preview: { payout_count: number; publisher_payout_total: string };
+      }>('/payout-batches/preview', { method: 'POST' });
+      setPreview(r.preview);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+  async function createBatch() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const r = await apiFetch<PayoutBatchDetailResponse>('/payout-batches', {
+        method: 'POST',
+      });
+      setPreview(null);
+      await loadPayoutState('all', r.batch.id);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+  async function batchAction(
+    action: 'approve' | 'export' | 'reconcile' | 'delete'
+  ) {
+    if (!selectedBatch) return;
+    const message = {
+      approve: 'Approve these payout amounts?',
+      export: 'Mark this batch exported for external processing?',
+      reconcile:
+        'Mark this batch reconciled? Payment confirmation will remain a separate step.',
+      delete:
+        'Delete this draft and release its conversions for a future batch?',
+    }[action];
+    if (!confirm(message)) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const id = selectedBatch.batch.id;
+      await apiFetch(
+        '/payout-batches/' + id + (action === 'delete' ? '' : '/' + action),
+        { method: action === 'delete' ? 'DELETE' : 'POST' }
+      );
+      setPreview(null);
+      await loadPayoutState('all', action === 'delete' ? '' : id);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const currentRole = currentOrganization?.membership?.role ?? null;
   const canCreateAdjustment =
     currentRole === 'owner' || currentRole === 'admin';
@@ -284,6 +352,34 @@ export function PayoutsClient() {
             </select>
           </label>
 
+          {canCreateAdjustment && !loading && (
+            <button
+              className="button"
+              disabled={submitting}
+              onClick={() => void previewBatch()}
+            >
+              Preview new payout batch
+            </button>
+          )}
+          {preview && canCreateAdjustment && (
+            <div className="form-stack">
+              <p>
+                {preview.payout_count} eligible conversions · USD{' '}
+                {preview.publisher_payout_total}
+              </p>
+              <small>
+                Creation uses the current eligible conversions at the time of
+                saving.
+              </small>
+              <button
+                className="button button--primary"
+                disabled={submitting || !preview.payout_count}
+                onClick={() => void createBatch()}
+              >
+                Create draft batch
+              </button>
+            </div>
+          )}
           {loading ? <p>Loading batches...</p> : null}
           {!loading && batches.length === 0 ? (
             <p className="panel__muted">
@@ -353,6 +449,53 @@ export function PayoutsClient() {
                 <StatusBadge status={selectedBatch.batch.status} />{' '}
                 {selectedBatch.batch.id}
               </p>
+              {canCreateAdjustment && (
+                <div className="form-actions">
+                  {selectedBatch.batch.status === 'draft' && (
+                    <>
+                      <button
+                        className="button button--primary"
+                        disabled={submitting}
+                        onClick={() => void batchAction('approve')}
+                      >
+                        Approve batch
+                      </button>
+                      <button
+                        className="button"
+                        disabled={submitting}
+                        onClick={() => void batchAction('delete')}
+                      >
+                        Delete draft
+                      </button>
+                    </>
+                  )}
+                  {selectedBatch.batch.status === 'approved' && (
+                    <button
+                      className="button"
+                      disabled={submitting}
+                      onClick={() => void batchAction('export')}
+                    >
+                      Mark exported
+                    </button>
+                  )}
+                  {selectedBatch.batch.status === 'exported' && (
+                    <button
+                      className="button"
+                      disabled={submitting}
+                      onClick={() => void batchAction('reconcile')}
+                    >
+                      Reconcile batch
+                    </button>
+                  )}
+                </div>
+              )}
+              {canCreateAdjustment &&
+                selectedBatch.batch.status === 'reconciled' && (
+                  <PaymentConfirmation
+                    key={selectedBatch.batch.id}
+                    id={selectedBatch.batch.id}
+                  />
+                )}
               <div className="organization-list">
                 {selectedBatchPayouts.map((payout) => (
                   <button

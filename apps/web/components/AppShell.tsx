@@ -88,9 +88,9 @@ const PRIMARY_NAV: NavItem[] = [
     summary: 'Publisher assignment and tracking control',
   },
   {
+    href:'/conversions',
     label: 'Conversions',
-    summary: 'Existing API module without a dedicated web route in this slice',
-    disabled: true,
+    summary: 'Review and reconcile conversion decisions',
   },
 ];
 

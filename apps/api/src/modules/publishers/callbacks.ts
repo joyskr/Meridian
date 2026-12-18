@@ -88,7 +88,7 @@ export class PublisherCallbacks {
           await this.db.query(
             `SELECT j.conversion_id,j.created_at,j.state,j.attempts,j.http_status,j.inherited,
  CASE WHEN j.state='failed' AND j.inherited=true AND p.callback_publisher_owned=true AND p.callback_auth IS NULL AND a.callback_mode='inherit' AND j.template=p.callback_url AND j.method=p.callback_method THEN true ELSE false END AS retryable
- FROM publisher_callbacks j JOIN publisher_approved_conversions v ON v.id=j.conversion_id AND v.organization_id=j.organization_id
+ FROM publisher_callbacks j JOIN publisher_approved_conversions_v2 v ON v.id=j.conversion_id AND v.organization_id=j.organization_id
  JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id JOIN offer_assignments a ON a.id=j.assignment_id AND a.publisher_id=p.id
  WHERE v.publisher_id=$1 ORDER BY j.created_at DESC,j.conversion_id LIMIT 26 OFFSET $2`,
             [user.publisher_id, page * 25]
@@ -243,7 +243,7 @@ export class PublisherCallbacks {
           `UPDATE publisher_callbacks SET state='pending',attempts=0,next_attempt=NOW()
  WHERE conversion_id=$1 AND state='failed' AND inherited=true AND auth IS NULL AND template=$3 AND method=$4
  AND assignment_id IN (SELECT id FROM offer_assignments WHERE publisher_id=$2 AND callback_mode='inherit')
- AND conversion_id IN (SELECT id FROM publisher_approved_conversions WHERE publisher_id=$2)
+ AND conversion_id IN (SELECT id FROM publisher_approved_conversions_v2 WHERE publisher_id=$2)
  RETURNING conversion_id`,
           [body.conversion_id, id, row.callback_url, row.callback_method]
         );

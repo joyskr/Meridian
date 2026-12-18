@@ -1,5 +1,6 @@
+import { CampaignEngine } from '../campaigns/engine.js';
 import { assessConversion } from '../tracking/traffic-review.js';
-import {enqueueCallback} from '../tracking/callbacks.js';
+import { enqueueCallback } from '../tracking/callbacks.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   ConversionAdvertiserSourceRecord,
@@ -11,20 +12,34 @@ import type {
   ConversionRecord,
   ConversionWithRelationsRecord,
   PersistedConversionRejectionReason,
-  PublisherPayoutSource
+  PublisherPayoutSource,
 } from './conversion-types.js';
 
 export class ConversionRepository {
   constructor(private readonly database: Database) {}
 
-  async withTransaction<Result>(callback: (repository: ConversionRepository) => Promise<Result>) {
+  async withTransaction<Result>(
+    callback: (repository: ConversionRepository) => Promise<Result>
+  ) {
     return this.database.withTransaction((client) =>
       callback(new ConversionRepository(transactionalDatabase(client)))
     );
   }
 
-  async enqueue(row:ConversionRecord){await assessConversion(this.database,row);return enqueueCallback(this.database,row)}
+  async enqueue(row: ConversionRecord) {
+    await assessConversion(this.database, row);
+    return enqueueCallback(this.database, row);
+  }
 
+  campaign() {
+    return new CampaignEngine(this.database);
+  }
+  async lockAdvertiser(id: string) {
+    await this.database.query(
+      'SELECT id FROM advertisers WHERE id=$1 FOR UPDATE',
+      [id]
+    );
+  }
   async findAdvertiserSource(advertiserId: string) {
     const result = await this.database.query<ConversionAdvertiserSourceRecord>(
       `SELECT id, organization_id, name, status
@@ -37,7 +52,10 @@ export class ConversionRepository {
     return result.rows[0] ?? null;
   }
 
-  async findExistingByExternalEventId(advertiserId: string, externalEventId: string) {
+  async findExistingByExternalEventId(
+    advertiserId: string,
+    externalEventId: string
+  ) {
     const result = await this.database.query<ConversionRecord>(
       `${baseConversionSelect()}
        FROM conversions
@@ -50,7 +68,10 @@ export class ConversionRepository {
     return result.rows[0] ?? null;
   }
 
-  async findExistingByIdempotencyKey(advertiserId: string, idempotencyKey: string) {
+  async findExistingByIdempotencyKey(
+    advertiserId: string,
+    idempotencyKey: string
+  ) {
     const result = await this.database.query<ConversionRecord>(
       `${baseConversionSelect()}
        FROM conversions
@@ -65,7 +86,7 @@ export class ConversionRepository {
 
   async findClickById(clickId: string) {
     const result = await this.database.query<ConversionClickLookupRecord>(
-      `SELECT id, organization_id, offer_assignment_id, offer_id, publisher_id, advertiser_id
+      `SELECT id, organization_id, offer_assignment_id, offer_id, publisher_id, advertiser_id,attribution_sub1,attribution_sub2,attribution_sub3,attribution_sub4,attribution_sub5
        FROM clicks
        WHERE id = $1
        LIMIT 1`,
@@ -99,21 +120,23 @@ export class ConversionRepository {
   }
 
   async findOfferEventDefinition(offerId: string, eventType: string) {
-    const result = await this.database.query<ConversionOfferEventDefinitionRecord>(
-      `SELECT offer_id, event_code, event_name, advertiser_payout
+    const result =
+      await this.database.query<ConversionOfferEventDefinitionRecord>(
+        `SELECT offer_id, event_code, event_name, advertiser_payout
        FROM offer_event_definitions
        WHERE offer_id = $1
          AND event_code = $2
        LIMIT 1`,
-      [offerId, eventType]
-    );
+        [offerId, eventType]
+      );
 
     return result.rows[0] ?? null;
   }
 
   async findFinalizationContext(offerAssignmentId: string, eventType: string) {
-    const result = await this.database.query<ConversionFinalizationContextRecord>(
-      `SELECT offer_assignments.organization_id,
+    const result =
+      await this.database.query<ConversionFinalizationContextRecord>(
+        `SELECT offer_assignments.organization_id,
           offer_assignments.id AS offer_assignment_id,
           offer_assignments.offer_id,
           offer_assignments.publisher_id,
@@ -135,8 +158,8 @@ export class ConversionRepository {
         AND overrides.event_code = $2
        WHERE offer_assignments.id = $1
        LIMIT 1`,
-      [offerAssignmentId, eventType]
-    );
+        [offerAssignmentId, eventType]
+      );
 
     return result.rows[0] ?? null;
   }
@@ -259,7 +282,7 @@ export class ConversionRepository {
         conversion.publisherPostbackPercent ?? null,
         conversion.assignmentPostbackPercent ?? null,
         conversion.effectivePostbackPercent ?? null,
-        conversion.postbackEligible ?? null
+        conversion.postbackEligible ?? null,
       ]
     );
 
@@ -292,7 +315,7 @@ export class ConversionRepository {
         conversion.clickId,
         conversion.offerId,
         conversion.publisherId,
-        conversion.rejectionReason
+        conversion.rejectionReason,
       ]
     );
 
@@ -361,7 +384,7 @@ export class ConversionRepository {
         conversion.assignmentPostbackPercent,
         conversion.effectivePostbackPercent,
         conversion.postbackEligible,
-        conversion.finalizedAt
+        conversion.finalizedAt,
       ]
     );
 
@@ -488,7 +511,7 @@ export class ConversionRepository {
         log.action,
         log.entityType,
         log.entityId,
-        log.details
+        log.details,
       ]
     );
 
@@ -547,8 +570,10 @@ function transactionalDatabase(client: Queryable): Database {
       return client.query(queryText, values);
     },
     withTransaction() {
-      throw new Error('Nested transactions are not supported in conversion repository');
+      throw new Error(
+        'Nested transactions are not supported in conversion repository'
+      );
     },
-    async close() {}
+    async close() {},
   };
 }

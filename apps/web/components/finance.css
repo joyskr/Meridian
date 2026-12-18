@@ -407,3 +407,10 @@
   padding: 16px;
   border-radius: 10px;
 }
+
+.paymentConfirmation{padding:17px;border:1px solid #cfdfdd;border-radius:12px;background:#f4faf8}
+.paymentConfirmation h3{font-size:16px;margin:0 0 12px}
+.paymentConfirmation p{font-size:14px;line-height:1.5}
+.paymentConfirmation fieldset{display:grid;gap:12px;border:0;padding:0;min-width:0}
+.paymentConfirmation label{font-size:13px;display:block}
+.paymentConfirmation input:not([type=checkbox]){margin-top:5px;width:100%}

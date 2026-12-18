@@ -1,3 +1,7 @@
+import {
+  confirmationBody,
+  financeQuery,
+} from '../modules/publishers/finance.js';
 import { callbackAction } from '../modules/publishers/callbacks.js';
 import { reportQuery, reportCsv } from '../modules/publishers/reports.js';
 import { Router } from 'express';
@@ -146,6 +150,93 @@ export function createPublisherPortalRouter({
         )
         .send(reportCsv(result.columns, result.rows));
     } else res.json(result);
+  });
+  router.get('/publisher/earnings', async (req, res) => {
+    res.json(await portal.earnings(token(req.headers.cookie)));
+  });
+  router.get('/publisher/payments', async (req, res) => {
+    res.json(
+      await portal.payments(
+        token(req.headers.cookie),
+        parseBody(financeQuery, req.query)
+      )
+    );
+  });
+  router.get('/publisher/payments/:id', async (req, res) => {
+    const q = parseBody(financeQuery, req.query);
+    const result = await portal.payments(
+      token(req.headers.cookie),
+      q,
+      req.params.id
+    );
+    if (q.format === 'csv' && 'payment' in result && result.payment) {
+      const payment = result.payment;
+      const rows = (result.lines ?? []).map((row) => ({
+        ...row,
+        batch_id: payment.batch_id,
+        currency: 'USD',
+        status: payment.status,
+        payment_date: payment.payment_date,
+        confirmed_at: payment.confirmed_at
+          ? new Date(payment.confirmed_at).toISOString()
+          : null,
+        generated_at: new Date().toISOString(),
+      }));
+      const columns = [
+        'batch_id',
+        'currency',
+        'status',
+        'payment_date',
+        'confirmed_at',
+        'generated_at',
+        'conversion_id',
+        'click_id',
+        'offer',
+        'event_type',
+        'finalized_at',
+        'original_amount',
+        'adjustments',
+        'net_amount',
+        'confirmed_amount',
+        'balance',
+      ];
+      res
+        .set('Content-Type', 'text/csv; charset=utf-8')
+        .set(
+          'Content-Disposition',
+          'attachment; filename="publisher-statement.csv"'
+        )
+        .send(
+          reportCsv(columns, rows, [
+            'original_amount',
+            'adjustments',
+            'net_amount',
+            'confirmed_amount',
+            'balance',
+          ])
+        );
+    } else res.json(result);
+  });
+  router.get('/payout-batches/:id/payment-confirmation', async (req, res) => {
+    const actor = await membershipService.requireOrganizationActor(
+      await requireAuthenticatedActor(req, authService, config)
+    );
+    res
+      .set('Cache-Control', 'private, no-store')
+      .json(await portal.paymentConfirmations().read(actor, req.params.id));
+  });
+  router.post('/payout-batches/:id/confirm-payment', async (req, res) => {
+    const actor = await membershipService.requireOrganizationActor(
+      await requireAuthenticatedActor(req, authService, config)
+    );
+    await billingService.requireOrganizationWriteAccess(actor);
+    res
+      .set('Cache-Control', 'private, no-store')
+      .json(
+        await portal
+          .paymentConfirmations()
+          .confirm(actor, req.params.id, parseBody(confirmationBody, req.body))
+      );
   });
   return router;
 }

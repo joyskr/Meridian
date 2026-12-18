@@ -5,7 +5,9 @@ export type ConversionStatus = 'received' | 'finalized' | 'rejected';
 export type ConversionRejectionReason =
   | 'click_not_found'
   | 'unknown_event_type'
-  | 'attribution_conflict';
+  | 'attribution_conflict'
+  | 'attribution_expired'
+  | 'offer_cap' | 'assignment_cap' | 'offer_budget' | 'advertiser_budget';
 
 export type PublicConversionRequest = {
   advertiser_id: string;

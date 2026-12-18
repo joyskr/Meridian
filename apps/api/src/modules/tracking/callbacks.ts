@@ -13,7 +13,7 @@ import {
   validTemplate,
 } from './templates.js';
 
-export async function enqueueCallback(db: Queryable, row: ConversionRecord) {
+export async function enqueueCallback(db: Queryable, row: ConversionRecord,revive=false) {
   if (
     !row.postback_eligible ||
     !row.conversion_visible_to_publisher ||
@@ -25,7 +25,7 @@ export async function enqueueCallback(db: Queryable, row: ConversionRecord) {
     return;
   const result = await db.query(
     `SELECT a.callback_mode,a.callback_method,a.callback_url,p.callback_url AS default_url,p.callback_method AS default_method,p.callback_auth,c.* FROM offer_assignments a JOIN publishers p ON p.id=a.publisher_id
- JOIN clicks c ON c.offer_assignment_id=a.id JOIN publisher_approved_conversions v ON v.click_id=c.id AND v.organization_id=a.organization_id AND v.publisher_id=p.id AND v.id=$4 WHERE a.id=$1 AND a.organization_id=$2 AND c.id=$3`,
+ JOIN clicks c ON c.offer_assignment_id=a.id JOIN publisher_approved_conversions_v2 v ON v.click_id=c.id AND v.organization_id=a.organization_id AND v.publisher_id=p.id AND v.id=$4 WHERE a.id=$1 AND a.organization_id=$2 AND c.id=$3`,
     [row.offer_assignment_id, row.organization_id, row.click_id, row.id]
   );
   const click = result.rows[0];
@@ -51,6 +51,7 @@ export async function enqueueCallback(db: Queryable, row: ConversionRecord) {
     event_type: row.event_type,
     payout: Number(row.publisher_payout).toFixed(2),
   });
+  if(revive)await db.query("UPDATE publisher_callbacks SET state='pending',attempts=0,next_attempt=NOW(),target=$2,method=$3,auth=$4,inherited=$5,template=$6 WHERE conversion_id=$1 AND state='cancelled'",[row.id,target,inherited?click.default_method:click.callback_method,inherited?click.callback_auth:null,inherited,template]);
   await db.query(
     `INSERT INTO publisher_callbacks(conversion_id,assignment_id,organization_id,target,method,auth,inherited,template)
  VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(conversion_id) DO NOTHING`,
@@ -171,7 +172,7 @@ export async function drainCallbacks(
       safeTemplate(target) &&
       (
         await db.query(
-          'SELECT id FROM publisher_approved_conversions WHERE id=$1',
+          'SELECT id FROM publisher_approved_conversions_v2 WHERE id=$1',
           [id]
         )
       ).rows.length === 1;

@@ -1,24 +1,50 @@
+import { CampaignEngine, type Traffic } from '../campaigns/engine.js';
+import { createPublicId } from '../../platform/security/ids.js';
 import { clickFlags } from './traffic-review.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type {
   ApprovedAttributionParameters,
   ClickRecord,
   ClickWithRelationsRecord,
-  TrackingAssignmentResolutionRecord
+  TrackingAssignmentResolutionRecord,
 } from './tracking-types.js';
 
 export class TrackingRepository {
   constructor(private readonly database: Database) {}
 
-  async withTransaction<Result>(callback: (repository: TrackingRepository) => Promise<Result>) {
+  async withTransaction<Result>(
+    callback: (repository: TrackingRepository) => Promise<Result>
+  ) {
     return this.database.withTransaction((client) =>
       callback(new TrackingRepository(transactionalDatabase(client)))
     );
   }
 
+  campaign() {
+    return new CampaignEngine(this.database);
+  }
+  async denied(organizationId: string, id: string, reason: string) {
+    await this.database.query(
+      'INSERT INTO tracking_denials(id,organization_id,assignment_id,reason) VALUES ($1,$2,$3,$4)',
+      [createPublicId('den'), organizationId, id, reason]
+    );
+  }
+  async metadata(id: string, context: Traffic) {
+    await this.database.query(
+      'UPDATE clicks SET device=$2,operating_system=$3,country=$4,browser=$5 WHERE id=$1',
+      [
+        id,
+        context.device,
+        context.operating_system,
+        context.country,
+        context.browser,
+      ]
+    );
+  }
   async findTrackingAssignmentByToken(trackingToken: string) {
-    const result = await this.database.query<TrackingAssignmentResolutionRecord>(
-      `SELECT offer_assignments.id AS assignment_id,
+    const result =
+      await this.database.query<TrackingAssignmentResolutionRecord>(
+        `SELECT offer_assignments.id AS assignment_id,
           offer_assignments.organization_id,
           organizations.name AS organization_name,
           offer_assignments.offer_id,
@@ -39,8 +65,8 @@ export class TrackingRepository {
        INNER JOIN advertisers ON advertisers.id = offers.advertiser_id
        WHERE offer_assignments.tracking_token = $1
        LIMIT 1`,
-      [trackingToken]
-    );
+        [trackingToken]
+      );
 
     return result.rows[0] ?? null;
   }
@@ -145,7 +171,8 @@ export class TrackingRepository {
         click.requestUserAgent,
         click.requestReferer,
         click.requestId,
-        click.clickedAt,await clickFlags(this.database,click)
+        click.clickedAt,
+        await clickFlags(this.database, click),
       ]
     );
 
@@ -279,8 +306,10 @@ function transactionalDatabase(client: Queryable): Database {
       return client.query(queryText, values);
     },
     withTransaction() {
-      throw new Error('Nested transactions are not supported in tracking repository');
+      throw new Error(
+        'Nested transactions are not supported in tracking repository'
+      );
     },
-    async close() {}
+    async close() {},
   };
 }

@@ -6,7 +6,9 @@ export type PublisherPayoutSource = 'assignment_override' | 'publisher_tier';
 export type PersistedConversionRejectionReason =
   | 'click_not_found'
   | 'unknown_event_type'
-  | 'attribution_conflict';
+  | 'attribution_conflict'
+  | 'attribution_expired'
+  | 'offer_cap' | 'assignment_cap' | 'offer_budget' | 'advertiser_budget';
 
 export type ConversionRecord = {
   id: string;
@@ -61,6 +63,7 @@ export type ConversionAdvertiserSourceRecord = {
 };
 
 export type ConversionClickLookupRecord = {
+  attribution_sub1?:string|null;attribution_sub2?:string|null;attribution_sub3?:string|null;attribution_sub4?:string|null;attribution_sub5?:string|null;
   id: string;
   organization_id: string;
   offer_assignment_id: string;

@@ -10,6 +10,8 @@ import {
   RefreshCw,
   Webhook,
   ChartNoAxesCombined,
+  Wallet,
+  CreditCard,
 } from 'lucide-react';
 import { ApiError, apiFetch, getErrorMessage } from '../../lib/api';
 
@@ -20,6 +22,7 @@ export type Identity = {
   email: string;
   conversions: boolean;
   earnings: boolean;
+  payments: boolean;
   manage_postbacks: boolean;
   retry_postbacks: boolean;
   reports: boolean;
@@ -100,6 +103,8 @@ export function Workspace({
               [ClipboardCheck, 'Conversions', '/publisher/conversions'],
               [ChartNoAxesCombined, 'Reports', '/publisher/reports'],
               [Webhook, 'Postbacks', '/publisher/postbacks'],
+              [Wallet, 'Earnings', '/publisher/earnings'],
+              [CreditCard, 'Payments', '/publisher/payments'],
             ].map(([Icon, label, href]) => {
               const I = Icon as typeof Tags,
                 link = String(href),

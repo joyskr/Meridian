@@ -11,6 +11,14 @@ export type Campaign = {
   available: boolean;
   tracking_path?: string;
   events: { code: string; name: string; payout?: string }[];
+  targeting?: {
+    countries: string[];
+    devices: string[];
+    operating_systems: string[];
+    allowed_sources: string[];
+    blocked_sources: string[];
+  };
+  attribution_hours?: number | null;
   description?: string;
   terms?: string;
   traffic_restrictions?: string;

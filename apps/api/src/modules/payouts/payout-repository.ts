@@ -18,7 +18,21 @@ export class PayoutRepository {
     );
   }
 
-  async listEligibleFinalizedConversions(organizationId: string) {
+  async lockAdvertisers(organizationId: string) {
+    const result = await this.database.query<{id: string}>(
+      'SELECT id FROM advertisers WHERE organization_id=$1 ORDER BY id FOR UPDATE',
+      [organizationId]
+    );
+    return result.rows.map(row => row.id);
+  }
+  async listEligibleFinalizedConversions(organizationId: string, lockedAdvertisers?: string[]) {
+    // Partners added after the lock snapshot belong to the next batch. Their
+    // conversions must not enter this batch without the matching source lock.
+    if (lockedAdvertisers?.length === 0) return [];
+    const sourceFilter = lockedAdvertisers
+      ? ' AND conversions.advertiser_id IN (' + lockedAdvertisers.map((_, index) => '$' + (index + 2)).join(',') + ')'
+      : '';
+
     const result = await this.database.query<PayoutEligibleConversionRecord>(
       `SELECT conversions.id AS conversion_id,
           conversions.click_id,
@@ -44,9 +58,10 @@ export class PayoutRepository {
        INNER JOIN offers ON offers.id = conversions.offer_id
        INNER JOIN publishers ON publishers.id = conversions.publisher_id
        WHERE conversions.organization_id = $1
-         AND conversions.status = 'finalized' AND (traffic_reviews.state IS NULL OR traffic_reviews.state IN ('watch','released'))
+         AND conversions.status = 'finalized' AND conversions.approval_status='approved' AND (traffic_reviews.state IS NULL OR traffic_reviews.state IN ('watch','released'))
+       ${sourceFilter}
        ORDER BY conversions.finalized_at ASC, conversions.id ASC`,
-      [organizationId]
+      [organizationId, ...(lockedAdvertisers ?? [])]
     );
 
     const eligible: PayoutEligibleConversionRecord[] = [];
@@ -433,6 +448,9 @@ export class PayoutRepository {
     await this.database.query('DELETE FROM payout_batches WHERE id = $1', [batchId]);
   }
 
+  async lockPayout(organizationId:string,id:string){
+    await this.database.query('SELECT id FROM payouts WHERE organization_id=$1 AND id=$2 FOR UPDATE',[organizationId,id]);
+  }
   async createAuditLog(log: {
     id: string;
     organizationId: string;

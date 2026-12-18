@@ -8,6 +8,7 @@ type Account = {
   email: string;
   conversions: boolean;
   earnings: boolean;
+  payments: boolean;
   manage_postbacks: boolean;
   retry_postbacks: boolean;
   reports: boolean;
@@ -42,6 +43,7 @@ export function PortalAccess({
     [conversions, setConversions] = useState(true),
     [earnings, setEarnings] = useState(true);
   const [permissions, setPermissions] = useState({
+    payments: true,
     manage_postbacks: false,
     retry_postbacks: false,
     reports: true,
@@ -54,6 +56,7 @@ export function PortalAccess({
       setConversions(settings.account.conversions);
       setEarnings(settings.account.earnings);
       setPermissions({
+        payments: settings.account.payments ?? true,
         manage_postbacks: settings.account.manage_postbacks,
         retry_postbacks: settings.account.retry_postbacks,
         reports: settings.account.reports,
@@ -143,7 +146,8 @@ export function PortalAccess({
           </label>
           {Object.entries({
             reports: 'View reports',
-            export_reports: 'Download CSV reports',
+            export_reports: 'Download CSV reports and statements',
+            payments: 'View earnings and payment pages',
             manage_postbacks: 'Manage publisher default postbacks',
             retry_postbacks: 'Retry failed publisher postbacks',
           }).map(([key, label]) => (

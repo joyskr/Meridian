@@ -1,3 +1,5 @@
+import {createConversionManagementRouter} from '../../routes/conversion-management.js';
+import {createCampaignRouter} from '../../routes/campaigns.js';
 import {createPublisherPortalRouter} from '../../routes/publisher-portal.js';
 import {rawBodies} from '../../modules/tracking/postbacks.js';
 import express from 'express';
@@ -45,6 +47,8 @@ export function createApp(
     | 'trafficReview'
     | 'integrations'
     | 'config'
+    | 'campaigns'
+    | 'conversionOperations'
   >
 ) {
   const app = express();
@@ -61,6 +65,8 @@ export function createApp(
   app.use(createAuditsRouter(runtime));
   app.use(createBillingRouter(runtime));
   app.use(createConversionsRouter(runtime));
+  app.use(createCampaignRouter(runtime));
+  app.use(createConversionManagementRouter(runtime));
   app.use(createInternalRouter(runtime));
   app.use(createOrganizationsRouter(runtime));
   app.use(createMembershipsRouter(runtime));

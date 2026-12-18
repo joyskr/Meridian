@@ -21,6 +21,10 @@ const attribution = [
   'utm_campaign',
   'utm_content',
   'utm_term',
+  'device',
+  'operating_system',
+  'browser',
+  'country',
 ];
 type Report = {
   columns: string[];

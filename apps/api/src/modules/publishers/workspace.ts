@@ -1,3 +1,4 @@
+import { CampaignEngine } from '../campaigns/engine.js';
 import type { Database } from '../../platform/database/database.js';
 import { AppError } from '../../platform/http/shared-error.js';
 
@@ -5,6 +6,7 @@ export type PublisherIdentity = {
   publisher_id: string;
   conversions: boolean;
   earnings: boolean;
+  payments: boolean;
   manage_postbacks: boolean;
   retry_postbacks: boolean;
   reports: boolean;
@@ -33,7 +35,7 @@ export class PublisherWorkspace {
       ? (
           await this.db.query(
             `SELECT CAST(timezone('UTC',v.finalized_at) AS date) AS date,count(*)::int AS conversions,sum(v.publisher_payout) AS earnings
- FROM publisher_approved_conversions v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY CAST(timezone('UTC',v.finalized_at) AS date)`,
+ FROM publisher_approved_conversions_v2 v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY CAST(timezone('UTC',v.finalized_at) AS date)`,
             params
           )
         ).rows
@@ -64,7 +66,7 @@ export class PublisherWorkspace {
     const offers = user.conversions
       ? (
           await this.db.query(
-            `SELECT o.id,o.name,count(*)::int AS conversions,sum(v.publisher_payout) AS earnings FROM publisher_approved_conversions v JOIN offers o ON o.id=v.offer_id AND o.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY o.id,o.name ORDER BY count(*) DESC,o.id LIMIT 5`,
+            `SELECT o.id,o.name,count(*)::int AS conversions,sum(v.publisher_payout) AS earnings FROM publisher_approved_conversions_v2 v JOIN offers o ON o.id=v.offer_id AND o.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY o.id,o.name ORDER BY count(*) DESC,o.id LIMIT 5`,
             params
           )
         ).rows
@@ -127,11 +129,13 @@ export class PublisherWorkspace {
       throw new AppError('not_found', 'not_found', 'Campaign not found', 404);
     const items = await Promise.all(
       rows.slice(0, id ? 1 : 25).map(async (row) => {
+        const gate = await new CampaignEngine(this.db).traffic(row.id);
         const available =
           row.assignment_status === 'active' &&
           row.offer_status === 'active' &&
           row.advertiser_status === 'active' &&
-          !!row.redirect_url;
+          !!row.redirect_url &&
+          !gate.reason;
         const events = (
           await this.db.query(
             `SELECT e.event_code,e.event_name,e.advertiser_payout,x.publisher_payout_amount,t.payout_percent
@@ -155,6 +159,14 @@ export class PublisherWorkspace {
                 description: row.description,
                 terms: row.terms,
                 traffic_restrictions: row.traffic_restrictions,
+                targeting: {
+                  countries: gate.row.policy.countries,
+                  devices: gate.row.policy.devices,
+                  operating_systems: gate.row.policy.operating_systems,
+                  allowed_sources: gate.row.policy.allowed_sources,
+                  blocked_sources: gate.row.policy.blocked_sources,
+                },
+                attribution_hours: gate.row.policy.attribution_hours,
                 start_at: row.start_at,
                 end_at: row.end_at,
               }

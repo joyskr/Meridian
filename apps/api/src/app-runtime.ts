@@ -1,3 +1,5 @@
+import {ConversionOperations} from './modules/conversions/operations.js';
+import {CampaignManagement} from './modules/campaigns/management.js';
 import {PublisherPortal} from './modules/publishers/portal.js';
 import type { Pool } from 'pg';
 import { readRuntimeConfig, type RuntimeConfig } from './platform/config/env.js';
@@ -37,6 +39,8 @@ import { TrackingService } from './modules/tracking/tracking-service.js';
 import {TrafficReview} from './modules/tracking/traffic-review.js';
 import {Integrations} from './modules/tracking/integrations.js';
 export type AppRuntime = {
+  campaigns:CampaignManagement;
+  conversionOperations:ConversionOperations;
   portal:PublisherPortal;
   trafficReview:TrafficReview;
   integrations:Integrations;
@@ -102,6 +106,8 @@ export async function createRuntime(options: {
   const trackingService = new TrackingService(trackingRepository, config);
 
   return {
+    conversionOperations:new ConversionOperations(database),
+    campaigns:new CampaignManagement(database),
     authService,
     advertiserService,
     auditService,

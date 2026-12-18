@@ -318,6 +318,11 @@
 - [x] Publisher dashboard and assigned offers (2.36)
 - [x] Publisher postback controls, permission grants, tests and delivery retries (2.37)
 - [x] Publisher reports, UTC date and attribution filters, and CSV exports (2.38)
+- [x] Publisher earnings, payment history, agency confirmation and CSV statements (2.39)
+- [x] Attribution windows and first/last matching-click selection (2.42)
+- [x] Conversion review, audited business decisions, CSV reconciliation and publisher approval gating (2.43)
+- [x] Campaign caps, budgets, expiry, fallback, targeting and coarse device/geographic reporting (2.44)
+- [ ] Advanced fraud prevention follow-up after campaign operations
 - [x] Refresh onboarding, team, advertiser, publisher, offer and assignment pages with responsive lists and editor panels
 - [x] Keep hooks consistent across login navigation and proxy session requests through the frontend origin
 - [x] Configure production CORS allowlist for `meridian.rovminds.com` and `track.meridian.rovminds.com`
