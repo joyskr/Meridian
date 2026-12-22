@@ -35,7 +35,7 @@ export class PublisherWorkspace {
       ? (
           await this.db.query(
             `SELECT CAST(timezone('UTC',v.finalized_at) AS date) AS date,count(*)::int AS conversions,sum(v.publisher_payout) AS earnings
- FROM publisher_approved_conversions_v2 v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY CAST(timezone('UTC',v.finalized_at) AS date)`,
+ FROM publisher_approved_conversions_v3 v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY CAST(timezone('UTC',v.finalized_at) AS date)`,
             params
           )
         ).rows
@@ -66,7 +66,7 @@ export class PublisherWorkspace {
     const offers = user.conversions
       ? (
           await this.db.query(
-            `SELECT o.id,o.name,count(*)::int AS conversions,sum(v.publisher_payout) AS earnings FROM publisher_approved_conversions_v2 v JOIN offers o ON o.id=v.offer_id AND o.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY o.id,o.name ORDER BY count(*) DESC,o.id LIMIT 5`,
+            `SELECT o.id,o.name,count(*)::int AS conversions,sum(v.publisher_payout) AS earnings FROM publisher_approved_conversions_v3 v JOIN offers o ON o.id=v.offer_id AND o.organization_id=v.organization_id WHERE v.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at <= $3 GROUP BY o.id,o.name ORDER BY count(*) DESC,o.id LIMIT 5`,
             params
           )
         ).rows

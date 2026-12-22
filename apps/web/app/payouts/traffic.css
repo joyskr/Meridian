@@ -90,3 +90,45 @@
 .trafficEvidence dd {
   margin: 0;
 }
+.reviewFilters {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end !important;
+}
+.reviewFilters label,
+.reviewBulk label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  color: #52647e;
+  font-weight: 600;
+  min-width: 0;
+}
+.reviewFilters button {
+  align-self: end;
+}
+.reviewBulk {
+  display: grid;
+  gap: 12px;
+  border: 1px solid #dde5ef;
+  border-radius: 10px;
+  padding: 14px;
+  background: #f8faff;
+}
+.reviewSelect {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+@media (max-width: 1000px) {
+  .reviewFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .reviewFilters {
+    grid-template-columns: 1fr;
+  }
+}

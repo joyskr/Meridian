@@ -324,7 +324,11 @@
 - [x] Campaign caps, budgets, expiry, fallback, targeting and coarse device/geographic reporting (2.44)
 - [x] Agency fraud policies, monitor/review mode, exact-IP/source blocks, repeat-event checks and scored evidence
 - [x] Dedicated fraud prevention UI with audited settings, tenant isolation and existing payout/portal/callback gates
-- [ ] Optional fraud extensions: external reputation signals and advertiser-verified purchase/play evidence
+- [x] Offer/publisher fraud overrides with validated inheritance and revision snapshots
+- [x] Advertiser event evidence rules, immutable receipt previews/imports and transaction/video matching gates
+- [x] Fraud analytics, publisher/source quality summaries and audited in-app alerts
+- [x] Filtered review queue, bounded evidence CSV exports and atomic bulk decisions
+- [ ] Optional fraud extensions: external reputation providers, direct advertiser/payment connectors and external alert delivery
 - [x] Refresh onboarding, team, advertiser, publisher, offer and assignment pages with responsive lists and editor panels
 - [x] Keep hooks consistent across login navigation and proxy session requests through the frontend origin
 - [x] Configure production CORS allowlist for `meridian.rovminds.com` and `track.meridian.rovminds.com`

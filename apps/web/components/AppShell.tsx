@@ -19,6 +19,7 @@ import {
   PanelsTopLeft,
 } from 'lucide-react';
 import './workspace.css';
+import {FraudAlertNotice} from './FraudAlertNotice';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useEffect, useState } from 'react';
@@ -308,6 +309,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <WorkspaceContext.Provider
             value={{ organization, status, setOrganization }}
           >
+            <FraudAlertNotice organizationId={organization?.organization?.id} role={organization?.membership?.role}/>
             {children}
           </WorkspaceContext.Provider>
         </main>

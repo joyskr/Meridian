@@ -415,7 +415,7 @@ export class PublisherPortal {
     const rows = (
       await this.db.query(
         `SELECT v.id,v.click_id,v.event_type,v.finalized_at,o.name AS offer,CASE WHEN a.earnings THEN v.publisher_payout ELSE NULL END AS payout
- FROM publisher_approved_conversions_v2 v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id JOIN publisher_accounts a ON a.publisher_id=p.id JOIN offers o ON o.id=v.offer_id AND o.organization_id=p.organization_id
+ FROM publisher_approved_conversions_v3 v JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id JOIN publisher_accounts a ON a.publisher_id=p.id JOIN offers o ON o.id=v.offer_id AND o.organization_id=p.organization_id
  WHERE a.session_hash=$1 AND a.session_expires>NOW() AND a.status='active' AND p.status='active' AND a.conversions=true
  ${id ? 'AND v.id=$2' : 'ORDER BY v.finalized_at DESC,v.id DESC LIMIT 26 OFFSET $2'}`,
         params

@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { apiFetch, getErrorMessage } from '../../lib/api';
+import { apiFetch, getApiBaseUrl, getErrorMessage } from '../../lib/api';
 import './traffic.css';
 
 type Evidence = {
@@ -12,6 +12,11 @@ type Evidence = {
     min_latency_seconds: number;
     max_latency_hours: number | null;
   };
+  policy_sources?: {
+    agency_version: number;
+    publisher?: { id: string; version: number };
+    offer?: { id: string; version: number };
+  };
   same_click_events: number | null;
   matched_rule_ids: string[];
   signals: { signal: string; weight: number }[];
@@ -20,6 +25,8 @@ type Review = {
   risk_score?: number | null;
   policy_version?: number | null;
   evidence?: Evidence | null;
+  verification_state?: string;
+  external_event_id?: string;
   conversion_id?: string;
   click_id: string;
   publisher: string;
@@ -59,6 +66,44 @@ const reasons: Record<string, string> = {
   high_conversion_rate: 'High conversion rate',
 };
 export function TrafficReview({ canDecide }: { canDecide: boolean }) {
+  const initialFilters = {
+    q: '',
+    publisher_id: '',
+    offer_id: '',
+    signal: '',
+    min_score: '',
+    from: '',
+    to: '',
+  };
+  const [draft, setDraft] = useState(initialFilters),
+    [filters, setFilters] = useState(initialFilters),
+    [selected, setSelected] = useState<string[]>([]),
+    [bulkReason, setBulkReason] = useState('');
+  const [options, setOptions] = useState<{
+    publishers: { id: string; name: string }[];
+    offers: { id: string; name: string }[];
+  }>({ publishers: [], offers: [] });
+  const query = new URLSearchParams(
+    Object.fromEntries(Object.entries(filters).filter(([, value]) => value))
+  ).toString();
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      apiFetch<{ publishers: { id: string; name: string }[] }>(
+        '/publishers?status=all'
+      ),
+      apiFetch<{ offers: { id: string; name: string }[] }>(
+        '/offers?status=all'
+      ),
+    ])
+      .then(([p, o]) => {
+        if (live) setOptions({ publishers: p.publishers, offers: o.offers });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const [view, setView] = useState('pending'),
     [page, setPage] = useState(0),
     [revision, setRevision] = useState(0);
@@ -69,8 +114,11 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
   useEffect(() => {
     let current = true;
     setData(undefined);
+    setSelected([]);
     setError('');
-    apiFetch<Result>('/traffic-reviews?state=' + view + '&offset=' + page * 25)
+    apiFetch<Result>(
+      '/traffic-reviews?state=' + view + '&offset=' + page * 25 + '&' + query
+    )
       .then((d) => {
         if (current) {
           if (!d.items.length && page > 0) setPage(page - 1);
@@ -83,7 +131,7 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
     return () => {
       current = false;
     };
-  }, [page, revision, view]);
+  }, [page, revision, view, query]);
   async function decide(id: string, state: string, note: string) {
     if (
       !confirm(
@@ -114,6 +162,68 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
       setBusy(false);
     }
   }
+  async function bulk(state: 'released' | 'excluded') {
+    if (!bulkReason.trim()) {
+      setError('Enter a bulk decision reason.');
+      return;
+    }
+    if (
+      !confirm(
+        (state === 'released' ? 'Release ' : 'Exclude ') +
+          selected.length +
+          ' selected conversions? Decisions are final and advertiser verification still applies.'
+      )
+    )
+      return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await apiFetch('/traffic-reviews/bulk', {
+        method: 'POST',
+        body: JSON.stringify({
+          conversion_ids: selected,
+          state,
+          note: bulkReason,
+        }),
+      });
+      setMessage('Bulk review decisions saved.');
+      setRevision((v) => v + 1);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function download() {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(
+        getApiBaseUrl() +
+          '/traffic-reviews?state=' +
+          view +
+          '&' +
+          query +
+          '&format=csv',
+        { credentials: 'include', cache: 'no-store' }
+      );
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.error?.message ?? 'Export failed');
+      }
+      const url = URL.createObjectURL(await response.blob()),
+        link = document.createElement('a');
+      link.href = url;
+      link.download = 'fraud-review-evidence.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="panel traffic">
       <div className="trafficHead">
@@ -135,6 +245,10 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
             disabled={busy}
             onClick={() => {
               setView(value);
+              if (value === 'clicks') {
+                setFilters((f) => ({ ...f, min_score: '' }));
+                setDraft((f) => ({ ...f, min_score: '' }));
+              }
               setPage(0);
               setMessage('');
             }}
@@ -143,6 +257,141 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
           </button>
         ))}
       </div>
+      <form
+        className="reviewFilters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setFilters({ ...draft });
+          setPage(0);
+        }}
+      >
+        <label>
+          Review search
+          <input
+            className="text-input"
+            value={draft.q}
+            placeholder="Exact conversion, click or transaction ID"
+            maxLength={160}
+            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
+          />
+        </label>
+        {(['publisher', 'offer'] as const).map((kind) => (
+          <label key={kind}>
+            Review {kind}
+            <select
+              className="text-input"
+              aria-label={'Review ' + kind}
+              value={draft[(kind + '_id') as keyof typeof draft]}
+              onChange={(e) =>
+                setDraft({ ...draft, [kind + '_id']: e.target.value })
+              }
+            >
+              <option value="">All</option>
+              {options[(kind + 's') as keyof typeof options].map((option) => (
+                <option value={option.id} key={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <label>
+          Review signal
+          <select
+            className="text-input"
+            aria-label="Review signal"
+            value={draft.signal}
+            onChange={(e) => setDraft({ ...draft, signal: e.target.value })}
+          >
+            <option value="">All signals</option>
+            {Object.entries(reasons).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Minimum risk score
+          <input
+            className="text-input"
+            type="number"
+            min={0}
+            max={100}
+            disabled={view === 'clicks'}
+            value={draft.min_score}
+            onChange={(e) => setDraft({ ...draft, min_score: e.target.value })}
+          />
+        </label>
+        <label>
+          Review from (UTC)
+          <input
+            className="text-input"
+            type="date"
+            value={draft.from}
+            onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+          />
+        </label>
+        <label>
+          Review to (UTC)
+          <input
+            className="text-input"
+            type="date"
+            value={draft.to}
+            onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+          />
+        </label>
+        <button className="button" disabled={busy}>
+          Apply review filters
+        </button>
+      </form>
+      <button
+        className="button"
+        disabled={busy || !data}
+        onClick={() => void download()}
+      >
+        Export filtered evidence CSV
+      </button>
+      {canDecide && view === 'pending' && (
+        <div className="reviewBulk">
+          <label>
+            Bulk decision reason
+            <input
+              className="text-input"
+              maxLength={500}
+              value={bulkReason}
+              onChange={(e) => setBulkReason(e.target.value)}
+              placeholder="How were these events verified?"
+            />
+          </label>
+          <div className="trafficTabs">
+            <button
+              disabled={busy || !data?.items.length}
+              onClick={() =>
+                setSelected(
+                  (data?.items ?? []).flatMap((r) =>
+                    r.conversion_id ? [r.conversion_id] : []
+                  )
+                )
+              }
+            >
+              Select this page
+            </button>
+            <button
+              disabled={busy || !selected.length}
+              onClick={() => void bulk('released')}
+            >
+              Release selected ({selected.length})
+            </button>
+            <button
+              disabled={busy || !selected.length}
+              onClick={() => void bulk('excluded')}
+            >
+              Exclude selected
+            </button>
+          </div>
+        </div>
+      )}
       <p className="panel__muted">
         Holds keep conversions out of payout batches. Warnings alone allow
         payment. Agency reports retain held conversions. Publisher access and
@@ -170,6 +419,24 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
       )}
       {data?.items.map((row) => (
         <article key={row.conversion_id ?? row.click_id}>
+          {canDecide && view === 'pending' && row.conversion_id && (
+            <label className="reviewSelect">
+              <input
+                type="checkbox"
+                aria-label={'Select review ' + row.conversion_id}
+                disabled={busy}
+                checked={selected.includes(row.conversion_id)}
+                onChange={(e) =>
+                  setSelected(
+                    e.target.checked
+                      ? [...selected, row.conversion_id!]
+                      : selected.filter((id) => id !== row.conversion_id)
+                  )
+                }
+              />
+              Select conversion for bulk review
+            </label>
+          )}
           <div className="trafficHead">
             <strong>
               {row.publisher} · {row.offer}
@@ -189,6 +456,13 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
               {row.evidence?.policy.cvr_window_hours ?? 24}h
             </div>
           )}
+          {row.verification_state && (
+            <small>
+              Advertiser verification ·{' '}
+              {row.verification_state.replaceAll('_', ' ')} · Transaction ·{' '}
+              {row.external_event_id ?? 'Not supplied'}
+            </small>
+          )}
           {row.risk_score != null && (
             <details className="trafficEvidence">
               <summary>
@@ -198,6 +472,20 @@ export function TrafficReview({ canDecide }: { canDecide: boolean }) {
               {row.evidence && (
                 <>
                   <dl>
+                    {row.evidence.policy_sources && (
+                      <>
+                        <dt>Policy sources</dt>
+                        <dd>
+                          Agency {row.evidence.policy_sources.agency_version} ·
+                          Publisher{' '}
+                          {row.evidence.policy_sources.publisher?.version ??
+                            'default'}{' '}
+                          · Offer{' '}
+                          {row.evidence.policy_sources.offer?.version ??
+                            'default'}
+                        </dd>
+                      </>
+                    )}
                     <dt>Assessment mode</dt>
                     <dd>{row.evidence.policy.mode}</dd>
                     <dt>Hold threshold</dt>

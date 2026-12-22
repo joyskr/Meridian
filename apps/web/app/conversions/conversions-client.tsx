@@ -19,6 +19,10 @@ type Conversion = {
   status: string;
   rejection_reason: string | null;
   approval_status: string;
+  verification_state: string;
+  verification_result: { reason?: string; reference?: string } | null;
+  verification_requirement: unknown;
+  verification_payload: unknown;
   attribution_method: string | null;
   attribution_hours: number | null;
   advertiser_payout: string | null;
@@ -61,6 +65,7 @@ type Reconciled = {
 const initial = {
   q: '',
   approval: 'all',
+  verification: 'all',
   status: 'all',
   advertiser_id: '',
   publisher_id: '',
@@ -332,6 +337,30 @@ export function ConversionsClient() {
             </select>
           </label>
           <label>
+            Advertiser verification
+            <select
+              className="text-input"
+              aria-label="Verification filter"
+              value={draft.verification}
+              onChange={(e) =>
+                setDraft({ ...draft, verification: e.target.value })
+              }
+            >
+              {[
+                'all',
+                'not_required',
+                'pending',
+                'verified',
+                'rejected',
+                'mismatch',
+              ].map((value) => (
+                <option key={value} value={value}>
+                  {human(value)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Intake status
             <select
               className="text-input"
@@ -511,6 +540,11 @@ export function ConversionsClient() {
                           {row.status === 'finalized'
                             ? row.approval_status
                             : '—'}
+                          {row.verification_state !== 'not_required' && (
+                            <small>
+                              Verification · {human(row.verification_state)}
+                            </small>
+                          )}
                         </td>
                         <td>
                           {row.publisher_payout == null
@@ -568,6 +602,18 @@ export function ConversionsClient() {
             {detail.attribution_hours
               ? detail.attribution_hours + ' hours'
               : 'Unlimited'}
+          </p>
+          <p>
+            Advertiser verification ·{' '}
+            {human(detail.verification_state ?? 'not_required')}
+            <small>
+              {detail.verification_result?.reason
+                ? human(detail.verification_result.reason)
+                : 'No record matching required'}
+              {detail.verification_result?.reference
+                ? ' · ' + detail.verification_result.reference
+                : ''}
+            </small>
           </p>
           <p>
             Publisher visibility ·{' '}

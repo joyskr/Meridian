@@ -6,7 +6,7 @@
 
 
 
-Agency SaaS with optional agency-scoped publisher portal access.
+Agency SaaS with optional agency-scoped publisher portal access and agency-managed advertiser event evidence matching.
 
 
 
@@ -23,7 +23,7 @@ Out of scope:
 
 \* Business Profile
 
-\* Claim/Verification
+\* Business identity Claim/Verification
 
 \* Relationship Layer
 

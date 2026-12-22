@@ -1,3 +1,4 @@
+import {verifyConversion} from '../verification/verification.js';
 import { CampaignEngine } from '../campaigns/engine.js';
 import { assessConversion } from '../tracking/traffic-review.js';
 import { enqueueCallback } from '../tracking/callbacks.js';
@@ -27,10 +28,12 @@ export class ConversionRepository {
   }
 
   async enqueue(row: ConversionRecord) {
+    await verifyConversion(this.database,row,true);
     await assessConversion(this.database, row);
     return enqueueCallback(this.database, row);
   }
 
+  async saveEvidenceInput(id:string,payload:unknown){await this.database.query('UPDATE conversions SET verification_payload=$2 WHERE id=$1',[id,JSON.stringify(payload)]);}
   campaign() {
     return new CampaignEngine(this.database);
   }

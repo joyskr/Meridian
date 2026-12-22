@@ -178,8 +178,10 @@ function normalizePublicInput(input: {
   sub4?: string;
   sub5?: string;
   occurred_at?: string;
+  transaction_amount?: string;currency?: 'USD';play_seconds?:number;video_seconds?:number;
 }) {
   return {
+    verificationPayload:{transaction_amount:input.transaction_amount,currency:input.currency,play_seconds:input.play_seconds,video_seconds:input.video_seconds},
     advertiserId: input.advertiser_id,
     eventType: input.event_type,
     externalEventId: input.external_event_id ?? null,

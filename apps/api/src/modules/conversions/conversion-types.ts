@@ -103,6 +103,7 @@ export type ConversionLookupInputs = {
 };
 
 export type NormalizedConversionInput = {
+  verificationPayload?:{transaction_amount?:string;currency?:'USD';play_seconds?:number;video_seconds?:number};
   advertiserId: string;
   eventType: string;
   externalEventId: string | null;

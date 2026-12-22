@@ -125,7 +125,7 @@ export class PublisherReports {
     }
     const scope = `FROM clicks c JOIN publishers p ON p.id=c.publisher_id AND p.organization_id=c.organization_id JOIN offers o ON o.id=c.offer_id AND o.organization_id=c.organization_id`;
     const clickWhere = `c.publisher_id=$1 AND c.clicked_at >= $2 AND c.clicked_at < $3${filter}`;
-    const conversionScope = `${scope} JOIN publisher_approved_conversions_v2 v ON v.click_id=c.id AND v.publisher_id=c.publisher_id AND v.organization_id=c.organization_id`;
+    const conversionScope = `${scope} JOIN publisher_approved_conversions_v3 v ON v.click_id=c.id AND v.publisher_id=c.publisher_id AND v.organization_id=c.organization_id`;
     const conversionWhere = `c.publisher_id=$1 AND v.finalized_at >= $2 AND v.finalized_at < $3${filter}`;
     const key = (time: string) =>
       q.group_by === 'date'

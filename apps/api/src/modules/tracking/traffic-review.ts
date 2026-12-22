@@ -1,3 +1,4 @@
+import type { ReviewFilters } from '../fraud/review-query.js';
 import {
   readPolicy,
   automated,
@@ -23,7 +24,7 @@ export async function clickFlags(
     attribution?: { utm_source: string | null };
   }
 ) {
-  const policy = await readPolicy(db, click.organizationId);
+  const policy = await readPolicy(db, click.organizationId, click.assignmentId);
   const flags: string[] = [];
   if (automated(click.requestUserAgent)) flags.push('automated_client');
   const blocks = await matchedBlocks(
@@ -53,6 +54,7 @@ export async function clickFlags(
   return {
     signals: flags.join(',') || null,
     policy_version: policy.version,
+    policy_sources: policy.sources,
     settings: policy.settings,
   };
 }
@@ -80,7 +82,7 @@ export async function assessConversion(db: Queryable, row: ConversionRecord) {
     ])
   ).rows[0];
   if (existing?.fraud_assessment) return;
-  const policy = await readPolicy(db, org),
+  const policy = await readPolicy(db, org, assignment),
     settings = policy.settings;
   const click = (
     await db.query(
@@ -150,6 +152,7 @@ export async function assessConversion(db: Queryable, row: ConversionRecord) {
     );
   const evidence = {
     policy: settings,
+    policy_sources: policy.sources,
     click_assessment: object(click.fraud_click_snapshot),
     latency_ms: latency,
     clicks: Number(cohort.clicks),
@@ -197,32 +200,107 @@ export async function assessConversion(db: Queryable, row: ConversionRecord) {
 
 export class TrafficReview {
   constructor(private db: Database) {}
-  async list(actor: OrganizationActor, state: string, offset: number) {
+  async list(
+    actor: OrganizationActor,
+    state: string,
+    offset: number,
+    filters: ReviewFilters = {}
+  ) {
     if (
       !['owner', 'admin', 'manager', 'analyst'].includes(actor.membership.role)
     )
       throw forbidden();
-    const org = actor.organizationId;
-    const counts = await this.db.query(
-      'SELECT state,count(*)::int AS total FROM traffic_reviews WHERE organization_id=$1 GROUP BY state',
-      [org]
-    );
-    const results =
-      state === 'clicks'
-        ? await this.db.query(
-            `SELECT c.id AS click_id,c.risk_flags AS signals,c.clicked_at AS created_at,p.name AS publisher,o.name AS offer FROM clicks c JOIN publishers p ON p.id=c.publisher_id JOIN offers o ON o.id=c.offer_id WHERE c.organization_id=$1 AND c.risk_flags IS NOT NULL ORDER BY c.clicked_at DESC,c.id LIMIT 26 OFFSET $2`,
-            [org, offset]
-          )
-        : await this.db.query(
-            `SELECT r.*,v.click_id,v.event_type,v.publisher_payout,p.name AS publisher,o.name AS offer
- FROM traffic_reviews r JOIN conversions v ON v.id=r.conversion_id AND v.organization_id=r.organization_id JOIN publishers p ON p.id=v.publisher_id JOIN offers o ON o.id=v.offer_id
- WHERE r.organization_id=$1 AND r.state=$2 ORDER BY r.created_at DESC,r.conversion_id LIMIT 26 OFFSET $3`,
-            [org, state, offset]
-          );
+    const clicked = state === 'clicks',
+      params: unknown[] = [actor.organizationId],
+      where = [
+        clicked
+          ? 'c.organization_id=$1 AND c.risk_flags IS NOT NULL'
+          : 'r.organization_id=$1',
+      ];
+    const add = (sql: string, value: unknown) => {
+      params.push(value);
+      where.push(sql.replaceAll('?', '$' + params.length));
+    };
+    if (filters.publisher_id)
+      add((clicked ? 'c' : 'v') + '.publisher_id=?', filters.publisher_id);
+    if (filters.offer_id)
+      add((clicked ? 'c' : 'v') + '.offer_id=?', filters.offer_id);
+    if (filters.signal)
+      add(
+        "(',' || " +
+          (clicked ? 'c.risk_flags' : 'r.signals') +
+          " || ',') LIKE ?",
+        '%,' + filters.signal + ',%'
+      );
+    if (filters.min_score !== undefined && !clicked)
+      add('r.risk_score >= ?', filters.min_score);
+    if (filters.q)
+      add(
+        clicked
+          ? 'c.id=?'
+          : '(v.id=? OR v.click_id=? OR v.external_event_id=?)',
+        filters.q
+      );
+    const time = clicked ? 'c.clicked_at' : 'r.created_at';
+    if (filters.from)
+      add(time + ' >= ?', new Date(filters.from + 'T00:00:00Z'));
+    if (filters.to)
+      add(
+        time + ' < ?',
+        new Date(new Date(filters.to + 'T00:00:00Z').getTime() + 86400000)
+      );
+    const joins = clicked
+      ? 'FROM clicks c JOIN publishers p ON p.id=c.publisher_id AND p.organization_id=c.organization_id JOIN offers o ON o.id=c.offer_id AND o.organization_id=c.organization_id'
+      : 'FROM traffic_reviews r JOIN conversions v ON v.id=r.conversion_id AND v.organization_id=r.organization_id JOIN publishers p ON p.id=v.publisher_id AND p.organization_id=v.organization_id JOIN offers o ON o.id=v.offer_id AND o.organization_id=v.organization_id';
+    const counts = clicked
+      ? await this.db.query(
+          'SELECT state,count(*)::int AS total FROM traffic_reviews WHERE organization_id=$1 GROUP BY state',
+          [actor.organizationId]
+        )
+      : await this.db.query(
+          'SELECT r.state,count(*)::int AS total ' +
+            joins +
+            ' WHERE ' +
+            where.join(' AND ') +
+            ' GROUP BY r.state',
+          params
+        );
+    if (!clicked) add('r.state=?', state);
+    const csv = filters.format === 'csv';
+    params.push(csv ? 10001 : 26, csv ? 0 : offset);
+    const projection = clicked
+      ? 'c.id AS click_id,c.risk_flags AS signals,c.clicked_at AS created_at,p.name AS publisher,o.name AS offer'
+      : 'r.*,v.click_id,v.external_event_id,v.verification_state,v.event_type,v.publisher_payout,p.name AS publisher,o.name AS offer';
+    const rows = (
+      await this.db.query(
+        'SELECT ' +
+          projection +
+          ' ' +
+          joins +
+          ' WHERE ' +
+          where.join(' AND ') +
+          ' ORDER BY ' +
+          time +
+          ' DESC,' +
+          (clicked ? 'c.id' : 'r.conversion_id') +
+          ' LIMIT $' +
+          (params.length - 1) +
+          ' OFFSET $' +
+          params.length,
+        params
+      )
+    ).rows;
+    if (csv && rows.length > 10000)
+      throw new AppError(
+        'export_too_large',
+        'validation',
+        'Narrow filters to export up to 10,000 reviews.',
+        413
+      );
     return {
       counts: Object.fromEntries(counts.rows.map((r) => [r.state, r.total])),
-      items: results.rows.slice(0, 25),
-      more: results.rows.length > 25,
+      items: rows.slice(0, csv ? 10000 : 25),
+      more: !csv && rows.length > 25,
     };
   }
   async decide(
@@ -231,56 +309,120 @@ export class TrafficReview {
     state: 'released' | 'excluded',
     note: string
   ) {
+    await this.decideMany(actor, [id], state, note);
+    return { conversion_id: id, state };
+  }
+  async decideMany(
+    actor: OrganizationActor,
+    ids: string[],
+    state: 'released' | 'excluded',
+    note: string
+  ) {
     if (!['owner', 'admin'].includes(actor.membership.role)) throw forbidden();
     return this.db.withTransaction(async (db) => {
-      const changed = await db.query(
-        "UPDATE traffic_reviews SET state=$1,reviewer_id=$2,reviewed_at=NOW(),note=$3 WHERE organization_id=$4 AND conversion_id=$5 AND state='pending' RETURNING conversion_id",
-        [state, actor.user.id, note, actor.organizationId, id]
-      );
-      if (!changed.rows.length)
+      const entities = (
+        await db.query(
+          'SELECT id,advertiser_id FROM conversions WHERE organization_id=$1 AND id IN (' +
+            ids.map((_, i) => '$' + (i + 2)).join(',') +
+            ')',
+          [actor.organizationId, ...ids]
+        )
+      ).rows;
+      if (entities.length !== ids.length)
         throw new AppError(
           'review_unavailable',
           'conflict',
-          'No pending review found. Refresh the queue.',
+          'One or more pending reviews are unavailable.',
           409
         );
-      // Pre-portal jobs can already exist for held conversions. Preserve their idempotency key.
-      await db.query(
-        "UPDATE publisher_callbacks SET state=$1,next_attempt=NOW() WHERE organization_id=$2 AND conversion_id=$3 AND state='held'",
-        [
-          state === 'released' ? 'pending' : 'cancelled',
-          actor.organizationId,
-          id,
-        ]
-      );
-      if (state === 'released') {
+      for (const advertiser of [
+        ...new Set(entities.map((r) => String(r.advertiser_id))),
+      ].sort())
+        await db.query('SELECT id FROM advertisers WHERE id=$1 FOR UPDATE', [
+          advertiser,
+        ]);
+      const conversions: ConversionRecord[] = [];
+      for (const id of [...ids].sort()) {
         const conversion = (
           await db.query<ConversionRecord>(
-            "SELECT * FROM conversions WHERE id=$1 AND organization_id=$2 AND status='finalized'",
-            [id, actor.organizationId]
+            'SELECT * FROM conversions WHERE organization_id=$1 AND id=$2 FOR UPDATE',
+            [actor.organizationId, id]
           )
         ).rows[0];
-        if (conversion) await enqueueCallback(db, conversion);
+        const review = (
+          await db.query(
+            'SELECT state FROM traffic_reviews WHERE organization_id=$1 AND conversion_id=$2 FOR UPDATE',
+            [actor.organizationId, id]
+          )
+        ).rows[0];
+        if (
+          !review ||
+          review.state !== 'pending' ||
+          conversion.status !== 'finalized'
+        )
+          throw new AppError(
+            'review_unavailable',
+            'conflict',
+            'One or more pending reviews are unavailable. Refresh the queue.',
+            409
+          );
+        if (
+          (
+            await db.query(
+              'SELECT id FROM payouts WHERE organization_id=$1 AND conversion_id=$2',
+              [actor.organizationId, id]
+            )
+          ).rows.length
+        )
+          throw new AppError(
+            'review_payout_locked',
+            'conflict',
+            'A conversion is reserved in a payout batch.',
+            409
+          );
+        conversions.push(conversion);
       }
-      await db.query(
-        `INSERT INTO audit_logs(id,organization_id,actor_user_id,actor_membership_id,action,entity_type,entity_id,details) VALUES ($1,$2,$3,$4,'traffic_review','conversion',$5,$6)`,
-        [
-          createPublicId('aud'),
-          actor.organizationId,
-          actor.user.id,
-          actor.membership.id,
-          id,
-          JSON.stringify({
-            before: { state: 'pending' },
-            after: { state },
-            metadata: { note },
-          }),
-        ]
-      );
-      return { conversion_id: id, state };
+      for (const conversion of conversions) {
+        const id = conversion.id;
+        await db.query(
+          'UPDATE traffic_reviews SET state=$1,reviewer_id=$2,reviewed_at=NOW(),note=$3 WHERE organization_id=$4 AND conversion_id=$5',
+          [state, actor.user.id, note, actor.organizationId, id]
+        );
+        await db.query(
+          "UPDATE publisher_callbacks SET state=$1,next_attempt=NOW() WHERE organization_id=$2 AND conversion_id=$3 AND state='held'",
+          [
+            state === 'released' ? 'pending' : 'cancelled',
+            actor.organizationId,
+            id,
+          ]
+        );
+        if (state === 'released') await enqueueCallback(db, conversion);
+        else
+          await db.query(
+            "UPDATE publisher_callbacks SET state='cancelled' WHERE organization_id=$1 AND conversion_id=$2 AND state IN ('pending','failed','held','sending')",
+            [actor.organizationId, id]
+          );
+        await db.query(
+          "INSERT INTO audit_logs(id,organization_id,actor_user_id,actor_membership_id,action,entity_type,entity_id,details) VALUES ($1,$2,$3,$4,'traffic_review','conversion',$5,$6)",
+          [
+            createPublicId('aud'),
+            actor.organizationId,
+            actor.user.id,
+            actor.membership.id,
+            id,
+            JSON.stringify({
+              before: { state: 'pending' },
+              after: { state },
+              metadata: { note, bulk_count: ids.length },
+            }),
+          ]
+        );
+      }
+      return { conversion_ids: ids, state };
     });
   }
 }
+
 function forbidden() {
   return new AppError(
     'review_forbidden',

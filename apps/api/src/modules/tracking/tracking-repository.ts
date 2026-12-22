@@ -34,9 +34,10 @@ export class TrackingRepository {
     org: string,
     ip: string | null,
     source: string | null,
-    ua: string | null
+    ua: string | null,
+    assignment?: string
   ) {
-    return clickGate(this.database, org, ip, source, ua);
+    return clickGate(this.database, org, ip, source, ua, assignment);
   }
   async metadata(id: string, context: Traffic, ip: string | null = null) {
     await this.database.query(

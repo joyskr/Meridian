@@ -6,6 +6,7 @@ import { Finance } from '../../components/Finance';
 import { apiFetch, getErrorMessage } from '../../lib/api';
 import { TrafficReview } from '../payouts/TrafficReview';
 import './fraud.css';
+import { Advanced } from './Advanced';
 type Settings = {
   mode: 'review' | 'monitor';
   hold_score: number;
@@ -76,6 +77,7 @@ const fields: {
   },
 ];
 export function FraudClient() {
+  const [section, setSection] = useState('overview');
   const [org, setOrg] = useState<CurrentOrganizationResponse>(),
     [data, setData] = useState<Data>(),
     [form, setForm] = useState<Settings>();
@@ -202,208 +204,243 @@ export function FraudClient() {
               <strong>{data.blocks.length} / 200</strong>
             </div>
           </div>
-          <article className="panel fraudPanel">
-            <header>
-              <h2>Agency risk policy</h2>
-              <span>Revision {data.version}</span>
-            </header>
-            <p>
-              New conversions receive a saved risk score. In review mode, the
-              score can hold payouts, publisher visibility and callbacks until
-              an owner or admin releases the conversion. Business approval
-              remains a separate check.
-            </p>
-            <form onSubmit={save}>
-              <fieldset disabled={busy || !canWrite}>
-                <label>
-                  Assessment mode
-                  <select
-                    className="text-input"
-                    aria-label="Assessment mode"
-                    value={form.mode}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        mode: e.target.value as Settings['mode'],
-                      })
-                    }
-                  >
-                    <option value="review">
-                      Review and hold suspicious conversions
-                    </option>
-                    <option value="monitor">
-                      Monitor only · record warnings
-                    </option>
-                  </select>
-                </label>
-                <div className="fraudFields">
-                  {fields.map((field) => (
-                    <label key={field.key}>
-                      {field.label}
-                      <input
+          <nav className="fraudSections" aria-label="Fraud prevention sections">
+            {[
+              ['overview', 'Overview'],
+              ['agency', 'Agency policy'],
+              ['overrides', 'Policy overrides'],
+              ['verification', 'Advertiser verification'],
+              ['reviews', 'Review queue'],
+            ].map(([key, label]) => (
+              <button
+                className="button"
+                aria-pressed={section === key}
+                key={key}
+                onClick={() => setSection(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {['overview', 'overrides', 'verification'].includes(section) && (
+            <Advanced
+              key={section + revision}
+              section={section}
+              canWrite={canWrite}
+            />
+          )}
+          {section === 'agency' && (
+            <>
+              <article className="panel fraudPanel">
+                <header>
+                  <h2>Agency risk policy</h2>
+                  <span>Revision {data.version}</span>
+                </header>
+                <p>
+                  New conversions receive a saved risk score. In review mode,
+                  the score can hold payouts, publisher visibility and callbacks
+                  until an owner or admin releases the conversion. Business
+                  approval remains a separate check.
+                </p>
+                <form onSubmit={save}>
+                  <fieldset disabled={busy || !canWrite}>
+                    <label>
+                      Assessment mode
+                      <select
                         className="text-input"
-                        type="number"
-                        min={field.min}
-                        max={field.max}
-                        step={field.key === 'cvr_percent' ? 'any' : 1}
-                        required={!field.optional}
-                        placeholder={
-                          field.optional
-                            ? 'Blank disables this check'
-                            : undefined
-                        }
-                        value={form[field.key] ?? ''}
+                        aria-label="Assessment mode"
+                        value={form.mode}
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            [field.key]:
-                              e.target.value === ''
-                                ? null
-                                : Number(e.target.value),
+                            mode: e.target.value as Settings['mode'],
                           })
                         }
-                      />
-                    </label>
-                  ))}
-                </div>
-                <label className="fraudCheck">
-                  <input
-                    type="checkbox"
-                    checked={form.block_automated_clicks}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        block_automated_clicks: e.target.checked,
-                      })
-                    }
-                  />{' '}
-                  Block recognized bots and scripted clients before recording a
-                  click
-                </label>
-                <p className="panel__muted">
-                  Explicit block rules and bot blocking apply in review mode.
-                  Monitor mode lets traffic through and records warnings. Bursts
-                  and conversion rates indicate risk; shared networks and
-                  legitimate repeat purchases can trigger them.
-                </p>
-                {canWrite && (
-                  <button className="button button--primary" type="submit">
-                    Save risk policy
-                  </button>
-                )}
-              </fieldset>
-            </form>
-            <details>
-              <summary>Scoring and deployment</summary>
-              <p>
-                Automated clients, conversions before clicks, high conversion
-                rates and excess conversions per click score 70. Bursts, fast
-                and late conversions score 25. Explicit blocked sources or IPs
-                score 100. Signals add up to 100. The default hold threshold is
-                50.
-              </p>
-              <p>
-                IP rules use the address observed by the API. Your deployment
-                must forward the real address through verified
-                TRUSTED_PROXY_CIDRS. Addresses are normalized and stored as
-                keyed hashes. Changing SESSION_SECRET requires reissuing IP
-                block rules. These checks do not verify purchases, completed
-                plays or proxy/VPN reputation.
-              </p>
-            </details>
-          </article>
-          <article className="panel fraudPanel">
-            <header>
-              <h2>Known traffic blocks</h2>
-              <span>{data.blocks.length} rules</span>
-            </header>
-            <p>
-              Use exact IPs or the tracking link’s utm_source. IP values are not
-              returned after saving. Use a descriptive label without the
-              address. Source matching is case-sensitive.
-            </p>
-            {canWrite && (
-              <form className="fraudBlockForm" onSubmit={add}>
-                <fieldset disabled={busy}>
-                  <label>
-                    Rule type
-                    <select
-                      className="text-input"
-                      aria-label="Rule type"
-                      value={kind}
-                      onChange={(e) =>
-                        setKind(e.target.value as 'ip' | 'source')
-                      }
-                    >
-                      <option value="source">UTM source</option>
-                      <option value="ip">Exact IP address</option>
-                    </select>
-                  </label>
-                  <label>
-                    Rule value
-                    <input
-                      className="text-input"
-                      value={value}
-                      onChange={(e) => setValue(e.target.value)}
-                      maxLength={255}
-                      required
-                      placeholder={
-                        kind === 'ip'
-                          ? 'IPv4 or IPv6 · no CIDR'
-                          : 'e.g. suspicious-placement'
-                      }
-                    />
-                  </label>
-                  <label>
-                    Rule label
-                    <input
-                      className="text-input"
-                      value={label}
-                      onChange={(e) => setLabel(e.target.value)}
-                      maxLength={100}
-                      required
-                      placeholder="Reason or case reference"
-                    />
-                  </label>
-                  <button className="button" type="submit">
-                    Add block rule
-                  </button>
-                </fieldset>
-              </form>
-            )}
-            {!data.blocks.length ? (
-              <p>No explicit blocks configured.</p>
-            ) : (
-              <ul className="fraudRules">
-                {data.blocks.map((rule) => (
-                  <li key={rule.id}>
-                    <div>
-                      <strong>{rule.label}</strong>
-                      <small>
-                        {rule.kind === 'ip'
-                          ? 'Exact IP · address hidden'
-                          : `Source · ${rule.value}`}{' '}
-                        · {new Date(rule.created_at).toLocaleDateString()}
-                      </small>
-                    </div>
-                    {canWrite && (
-                      <button
-                        className="button"
-                        disabled={busy}
-                        onClick={() => {
-                          if (confirm('Remove this traffic block?'))
-                            void mutate('/fraud/blocks/' + rule.id, 'DELETE');
-                        }}
                       >
-                        Remove rule
+                        <option value="review">
+                          Review and hold suspicious conversions
+                        </option>
+                        <option value="monitor">
+                          Monitor only · record warnings
+                        </option>
+                      </select>
+                    </label>
+                    <div className="fraudFields">
+                      {fields.map((field) => (
+                        <label key={field.key}>
+                          {field.label}
+                          <input
+                            className="text-input"
+                            type="number"
+                            min={field.min}
+                            max={field.max}
+                            step={field.key === 'cvr_percent' ? 'any' : 1}
+                            required={!field.optional}
+                            placeholder={
+                              field.optional
+                                ? 'Blank disables this check'
+                                : undefined
+                            }
+                            value={form[field.key] ?? ''}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                [field.key]:
+                                  e.target.value === ''
+                                    ? null
+                                    : Number(e.target.value),
+                              })
+                            }
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <label className="fraudCheck">
+                      <input
+                        type="checkbox"
+                        checked={form.block_automated_clicks}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            block_automated_clicks: e.target.checked,
+                          })
+                        }
+                      />{' '}
+                      Block recognized bots and scripted clients before
+                      recording a click
+                    </label>
+                    <p className="panel__muted">
+                      Explicit block rules and bot blocking apply in review
+                      mode. Monitor mode lets traffic through and records
+                      warnings. Bursts and conversion rates indicate risk;
+                      shared networks and legitimate repeat purchases can
+                      trigger them.
+                    </p>
+                    {canWrite && (
+                      <button className="button button--primary" type="submit">
+                        Save risk policy
                       </button>
                     )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
-          <TrafficReview key={revision} canDecide={canWrite} />
+                  </fieldset>
+                </form>
+                <details>
+                  <summary>Scoring and deployment</summary>
+                  <p>
+                    Automated clients, conversions before clicks, high
+                    conversion rates and excess conversions per click score 70.
+                    Bursts, fast and late conversions score 25. Explicit blocked
+                    sources or IPs score 100. Signals add up to 100. The default
+                    hold threshold is 50.
+                  </p>
+                  <p>
+                    IP rules use the address observed by the API. Your
+                    deployment must forward the real address through verified
+                    TRUSTED_PROXY_CIDRS. Addresses are normalized and stored as
+                    keyed hashes. Changing SESSION_SECRET requires reissuing IP
+                    block rules. These checks do not verify purchases, completed
+                    plays or proxy/VPN reputation.
+                  </p>
+                </details>
+              </article>
+              <article className="panel fraudPanel">
+                <header>
+                  <h2>Known traffic blocks</h2>
+                  <span>{data.blocks.length} rules</span>
+                </header>
+                <p>
+                  Use exact IPs or the tracking link’s utm_source. IP values are
+                  not returned after saving. Use a descriptive label without the
+                  address. Source matching is case-sensitive.
+                </p>
+                {canWrite && (
+                  <form className="fraudBlockForm" onSubmit={add}>
+                    <fieldset disabled={busy}>
+                      <label>
+                        Rule type
+                        <select
+                          className="text-input"
+                          aria-label="Rule type"
+                          value={kind}
+                          onChange={(e) =>
+                            setKind(e.target.value as 'ip' | 'source')
+                          }
+                        >
+                          <option value="source">UTM source</option>
+                          <option value="ip">Exact IP address</option>
+                        </select>
+                      </label>
+                      <label>
+                        Rule value
+                        <input
+                          className="text-input"
+                          value={value}
+                          onChange={(e) => setValue(e.target.value)}
+                          maxLength={255}
+                          required
+                          placeholder={
+                            kind === 'ip'
+                              ? 'IPv4 or IPv6 · no CIDR'
+                              : 'e.g. suspicious-placement'
+                          }
+                        />
+                      </label>
+                      <label>
+                        Rule label
+                        <input
+                          className="text-input"
+                          value={label}
+                          onChange={(e) => setLabel(e.target.value)}
+                          maxLength={100}
+                          required
+                          placeholder="Reason or case reference"
+                        />
+                      </label>
+                      <button className="button" type="submit">
+                        Add block rule
+                      </button>
+                    </fieldset>
+                  </form>
+                )}
+                {!data.blocks.length ? (
+                  <p>No explicit blocks configured.</p>
+                ) : (
+                  <ul className="fraudRules">
+                    {data.blocks.map((rule) => (
+                      <li key={rule.id}>
+                        <div>
+                          <strong>{rule.label}</strong>
+                          <small>
+                            {rule.kind === 'ip'
+                              ? 'Exact IP · address hidden'
+                              : `Source · ${rule.value}`}{' '}
+                            · {new Date(rule.created_at).toLocaleDateString()}
+                          </small>
+                        </div>
+                        {canWrite && (
+                          <button
+                            className="button"
+                            disabled={busy}
+                            onClick={() => {
+                              if (confirm('Remove this traffic block?'))
+                                void mutate(
+                                  '/fraud/blocks/' + rule.id,
+                                  'DELETE'
+                                );
+                            }}
+                          >
+                            Remove rule
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            </>
+          )}
+          {section === 'reviews' && (
+            <TrafficReview key={revision} canDecide={canWrite} />
+          )}
         </>
       )}
     </Finance>

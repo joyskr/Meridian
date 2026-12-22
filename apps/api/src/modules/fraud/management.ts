@@ -9,6 +9,8 @@ import {
   policySchema,
   ipFingerprint,
   sourceFingerprint,
+  overridesSchema,
+  validatePolicyTree,
 } from './policy.js';
 export const policyBody = z
   .object({
@@ -106,6 +108,7 @@ export class FraudManagement {
           'Policy changed. Refresh before saving.',
           409
         );
+      await validatePolicyTree(db, actor.organizationId, body.settings);
       await db.query(
         'INSERT INTO fraud_policies(organization_id,settings,version) VALUES ($1,$2,$3) ON CONFLICT(organization_id) DO UPDATE SET settings=EXCLUDED.settings,version=EXCLUDED.version,updated_at=NOW()',
         [actor.organizationId, JSON.stringify(body.settings), old.version + 1]
@@ -122,6 +125,78 @@ export class FraudManagement {
       );
     });
     return this.read(actor);
+  }
+  async override(
+    actor: OrganizationActor,
+    kind: 'offers' | 'publishers',
+    id: string,
+    body?: { version: number; overrides: Record<string, unknown> }
+  ) {
+    allow(actor, !!body);
+    const read = async (db: Queryable) => {
+      const row = (
+        await db.query(
+          'SELECT id,fraud_overrides,fraud_version FROM ' +
+            kind +
+            ' WHERE organization_id=$1 AND id=$2',
+          [actor.organizationId, id]
+        )
+      ).rows[0];
+      if (!row)
+        throw new AppError(
+          'not_found',
+          'not_found',
+          'Policy target not found',
+          404
+        );
+      return row;
+    };
+    if (body)
+      await this.db.withTransaction(async (db) => {
+        await this.lock(db, actor);
+        const old = await read(db);
+        if (old.fraud_version !== body.version)
+          throw new AppError(
+            'stale_policy',
+            'conflict',
+            'Policy changed. Refresh before saving.',
+            409
+          );
+        const overrides = overridesSchema.parse(body.overrides),
+          base = await readPolicy(db, actor.organizationId);
+        await validatePolicyTree(db, actor.organizationId, base.settings, {
+          kind,
+          id,
+          overrides,
+        });
+        await db.query(
+          'UPDATE ' +
+            kind +
+            ' SET fraud_overrides=$3,fraud_version=fraud_version+1 WHERE organization_id=$1 AND id=$2',
+          [actor.organizationId, id, JSON.stringify(overrides)]
+        );
+        await this.audit(db, actor, 'fraud_override_updated', id, {
+          before: old,
+          after: { kind, overrides, version: body.version + 1 },
+        });
+      });
+    const row = await read(this.db),
+      base = await readPolicy(this.db, actor.organizationId);
+    return {
+      id,
+      kind,
+      version: row.fraud_version,
+      overrides:
+        typeof row.fraud_overrides === 'string'
+          ? JSON.parse(row.fraud_overrides)
+          : row.fraud_overrides,
+      inherited: base.settings,
+      agency_version: base.version,
+    };
+  }
+  async effective(actor: OrganizationActor, id: string) {
+    allow(actor);
+    return readPolicy(this.db, actor.organizationId, id);
   }
   async add(actor: OrganizationActor, body: z.infer<typeof blockBody>) {
     allow(actor, true);

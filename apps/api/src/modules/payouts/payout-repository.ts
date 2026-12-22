@@ -58,7 +58,7 @@ export class PayoutRepository {
        INNER JOIN offers ON offers.id = conversions.offer_id
        INNER JOIN publishers ON publishers.id = conversions.publisher_id
        WHERE conversions.organization_id = $1
-         AND conversions.status = 'finalized' AND conversions.approval_status='approved' AND (traffic_reviews.state IS NULL OR traffic_reviews.state IN ('watch','released'))
+         AND conversions.status = 'finalized' AND conversions.approval_status='approved' AND conversions.verification_state IN ('not_required','verified') AND (traffic_reviews.state IS NULL OR traffic_reviews.state IN ('watch','released'))
        ${sourceFilter}
        ORDER BY conversions.finalized_at ASC, conversions.id ASC`,
       [organizationId, ...(lockedAdvertisers ?? [])]

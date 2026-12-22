@@ -86,6 +86,7 @@ export class ConversionService {
         finalizedAt: null,
       });
 
+      await repository.saveEvidenceInput(received.id,input.verificationPayload ?? {});
       const evaluation = await evaluateConversion(repository, received, input);
 
       if (!evaluation.ok) {

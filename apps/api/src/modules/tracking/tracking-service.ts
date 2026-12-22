@@ -54,7 +54,7 @@ export class TrackingService {
         resolution.advertiser_status !== 'active' ||
         !resolution.redirect_url;
       const ip = ipFingerprint(requestContext.ipAddress,this.config.sessionSecret);
-      const fraudReason = gate.reason || unavailable ? null : await repository.fraudGate(resolution.organization_id,ip,requestContext.attribution.utm_source,requestContext.userAgent);
+      const fraudReason = gate.reason || unavailable ? null : await repository.fraudGate(resolution.organization_id,ip,requestContext.attribution.utm_source,requestContext.userAgent,resolution.assignment_id);
       const reason = unavailable ? 'inactive' : gate.reason ?? fraudReason;
       if (reason) {
         await repository.denied(

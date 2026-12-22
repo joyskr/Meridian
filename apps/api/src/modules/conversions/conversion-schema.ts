@@ -1,3 +1,4 @@
+import { payloadSchema } from '../verification/verification.js';
 import { z } from 'zod';
 
 const eventCodePattern = /^[a-z][a-z0-9_]{0,39}$/;
@@ -17,7 +18,10 @@ const basePublicConversionSchema = z
       .trim()
       .min(1)
       .max(40)
-      .regex(eventCodePattern, 'Event type must start with a letter and use lowercase letters, numbers, or underscores')
+      .regex(
+        eventCodePattern,
+        'Event type must start with a letter and use lowercase letters, numbers, or underscores'
+      )
       .transform((value) => value.toLowerCase()),
     external_event_id: optionalId,
     idempotency_key: optionalId,
@@ -27,14 +31,28 @@ const basePublicConversionSchema = z
     sub3: optionalLookupString,
     sub4: optionalLookupString,
     sub5: optionalLookupString,
-    occurred_at: optionalOccurredAt
+    transaction_amount: payloadSchema.shape.transaction_amount,
+    currency: payloadSchema.shape.currency,
+    play_seconds: payloadSchema.shape.play_seconds,
+    video_seconds: payloadSchema.shape.video_seconds,
+    occurred_at: optionalOccurredAt,
   })
   .superRefine((value, context) => {
+    if (
+      value.play_seconds !== undefined &&
+      value.video_seconds !== undefined &&
+      value.play_seconds > value.video_seconds
+    )
+      context.addIssue({
+        code: 'custom',
+        path: ['play_seconds'],
+        message: 'Play time cannot exceed video duration',
+      });
     if (!value.external_event_id && !value.idempotency_key) {
       context.addIssue({
         code: 'custom',
         message: 'Either external_event_id or idempotency_key is required',
-        path: ['external_event_id']
+        path: ['external_event_id'],
       });
     }
 
@@ -49,7 +67,7 @@ const basePublicConversionSchema = z
       context.addIssue({
         code: 'custom',
         message: 'At least one click lookup input is required',
-        path: ['click_id']
+        path: ['click_id'],
       });
     }
   });
@@ -62,5 +80,5 @@ export const listConversionsQuerySchema = z.object({
   advertiser_id: z.string().trim().min(1).optional(),
   offer_id: z.string().trim().min(1).optional(),
   publisher_id: z.string().trim().min(1).optional(),
-  click_id: z.string().trim().min(1).optional()
+  click_id: z.string().trim().min(1).optional(),
 });

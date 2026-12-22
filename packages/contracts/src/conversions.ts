@@ -21,6 +21,10 @@ export type PublicConversionRequest = {
   sub4?: string;
   sub5?: string;
   occurred_at?: string;
+  transaction_amount?: string;
+  currency?: 'USD';
+  play_seconds?: number;
+  video_seconds?: number;
 };
 
 export type PublicConversion = {

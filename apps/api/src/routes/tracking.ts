@@ -1,3 +1,5 @@
+import {reviewQuery,bulkReviewBody} from '../modules/fraud/review-query.js';
+import {reportCsv} from '../modules/publishers/reports.js';
 import {verifiedCountry} from '../modules/campaigns/engine.js';
 import type { TrafficReview } from '../modules/tracking/traffic-review.js';
 import { partnerSchema } from '../modules/tracking/integrations.js';
@@ -195,22 +197,20 @@ export function createTrackingRouter({
       const actor = await membershipService.requireOrganizationActor(
         await requireAuthenticatedActor(req, authService, config)
       );
-      const q = parseBody(
-        z.object({
-          state: z
-            .enum(['watch', 'pending', 'released', 'excluded', 'clicks'])
-            .default('pending'),
-          offset: z.coerce.number().int().min(0).max(2147483647).default(0),
-        }),
-        req.query
-      );
-      res
-        .set('Cache-Control', 'no-store')
-        .json(await trafficReview.list(actor, q.state, q.offset));
+      const q=parseBody(reviewQuery,req.query);
+      const result=await trafficReview.list(actor,q.state,q.offset,q);
+      res.set('Cache-Control','no-store');
+      if(q.format==='csv'){
+        const columns=['conversion_id','click_id','external_event_id','publisher','offer','event_type','state','verification_state','signals','risk_score','policy_version','latency_ms','clicks','converted','note','created_at','evidence'];
+        const rows=result.items.map(row=>({...row,created_at:new Date(row.created_at).toISOString(),evidence:row.evidence?JSON.stringify(row.evidence):''}));
+        res.set('Content-Type','text/csv; charset=utf-8').set('Content-Disposition','attachment; filename="fraud-review-evidence.csv"').send(reportCsv(columns,rows,['risk_score','policy_version','latency_ms','clicks','converted']));
+      }else res.json(result);
+
     } catch (e) {
       next(e);
     }
   });
+  router.post('/traffic-reviews/bulk',async(req,res)=>{const actor=await membershipService.requireOrganizationActor(await requireAuthenticatedActor(req,authService,config));await billingService.requireOrganizationWriteAccess(actor);const body=parseBody(bulkReviewBody,req.body);res.json(await trafficReview.decideMany(actor,body.conversion_ids,body.state,body.note));});
   router.post('/traffic-reviews/:id', async (req, res, next) => {
     try {
       const actor = await membershipService.requireOrganizationActor(

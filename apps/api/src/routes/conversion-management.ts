@@ -44,6 +44,7 @@ export function createConversionManagementRouter({
         'event_type',
         'status',
         'approval_status',
+        'verification_state',
         'rejection_reason',
         'received_at',
         'advertiser_payout',

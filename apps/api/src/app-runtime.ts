@@ -1,3 +1,5 @@
+import {FraudAnalytics} from './modules/fraud/analytics.js';
+import {Verification} from './modules/verification/verification.js';
 import {FraudManagement} from './modules/fraud/management.js';
 import {ConversionOperations} from './modules/conversions/operations.js';
 import {CampaignManagement} from './modules/campaigns/management.js';
@@ -40,6 +42,8 @@ import { TrackingService } from './modules/tracking/tracking-service.js';
 import {TrafficReview} from './modules/tracking/traffic-review.js';
 import {Integrations} from './modules/tracking/integrations.js';
 export type AppRuntime = {
+  fraudAnalytics:FraudAnalytics;
+  verification:Verification;
   fraud:FraudManagement;
   campaigns:CampaignManagement;
   conversionOperations:ConversionOperations;
@@ -108,6 +112,8 @@ export async function createRuntime(options: {
   const trackingService = new TrackingService(trackingRepository, config);
 
   return {
+    fraudAnalytics:new FraudAnalytics(database),
+    verification:new Verification(database),
     fraud:new FraudManagement(database,config),
     conversionOperations:new ConversionOperations(database),
     campaigns:new CampaignManagement(database),

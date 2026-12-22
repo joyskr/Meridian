@@ -1,3 +1,5 @@
+import { readPolicy,policySchema,object } from '../fraud/policy.js';
+import { AppError } from '../../platform/http/shared-error.js';
 import type { Database, Queryable } from '../../platform/database/database.js';
 import type { PublisherTierSettingRecord } from '../publishers/publisher-types.js';
 import type {
@@ -29,6 +31,11 @@ export class OfferAssignmentRepository {
     conversionVisibilityPercent: number;
     postbackPercent: number;
   }) {
+    await this.database.query('SELECT id FROM organizations WHERE id=$1 FOR UPDATE',[assignment.organizationId]);
+    const base=await readPolicy(this.database,assignment.organizationId);
+    const offer=(await this.database.query('SELECT fraud_overrides FROM offers WHERE organization_id=$1 AND id=$2',[assignment.organizationId,assignment.offerId])).rows[0];
+    const publisher=(await this.database.query('SELECT fraud_overrides FROM publishers WHERE organization_id=$1 AND id=$2',[assignment.organizationId,assignment.publisherId])).rows[0];
+    if(!policySchema.safeParse({...base.settings,...object(publisher?.fraud_overrides),...object(offer?.fraud_overrides)}).success)throw new AppError('invalid_policy_hierarchy','validation','Offer and publisher fraud policies conflict.',400);
     const result = await this.database.query<OfferAssignmentRecord>(
       `INSERT INTO offer_assignments (
          id,

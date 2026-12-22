@@ -73,7 +73,7 @@ export class PublisherFinance {
  SUM(CASE WHEN payout_id IS NULL OR batch_status='draft' THEN net_amount ELSE 0 END) AS awaiting_approval,
  SUM(CASE WHEN confirmation_id IS NULL AND batch_status IN ('approved','exported','reconciled') THEN net_amount ELSE 0 END) AS awaiting_payment,
  SUM(CASE WHEN confirmation_id IS NOT NULL THEN net_amount-confirmed_amount ELSE 0 END) AS later_adjustments
- FROM publisher_finance_lines_v2 WHERE publisher_id=$1`,
+ FROM publisher_finance_lines_v3 WHERE publisher_id=$1`,
         [user.publisher_id]
       )
     ).rows[0];
@@ -118,7 +118,7 @@ export class PublisherFinance {
     }
     const base = `SELECT batch_id,batch_status,batch_created_at,confirmation_id,payment_date,confirmed_at,COUNT(*)::int AS conversions,
  SUM(original_amount) AS original_amount,SUM(adjustments) AS adjustments,SUM(net_amount) AS net_amount,SUM(confirmed_amount) AS confirmed_amount
- FROM publisher_finance_lines_v2 WHERE publisher_id=$1 AND batch_id IS NOT NULL${filter}
+ FROM publisher_finance_lines_v3 WHERE publisher_id=$1 AND batch_id IS NOT NULL${filter}
  GROUP BY batch_id,batch_status,batch_created_at,confirmation_id,payment_date,confirmed_at`;
     const result = (
       await this.db.query(
@@ -149,7 +149,7 @@ export class PublisherFinance {
     const detail = (
       await this.db.query(
         `SELECT f.conversion_id,f.click_id,f.event_type,f.finalized_at,o.name AS offer,f.original_amount,f.adjustments,f.net_amount,f.confirmed_amount
- FROM publisher_finance_lines_v2 f JOIN offers o ON o.id=f.offer_id AND o.organization_id=f.organization_id
+ FROM publisher_finance_lines_v3 f JOIN offers o ON o.id=f.offer_id AND o.organization_id=f.organization_id
  WHERE f.publisher_id=$1 AND f.batch_id=$2 ORDER BY f.finalized_at,f.conversion_id LIMIT $3 OFFSET $4`,
         [
           user.publisher_id,

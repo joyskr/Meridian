@@ -21,6 +21,16 @@ const date = z
 export const operationsQuery = z.object({
   q: z.string().trim().max(160).default(''),
   approval: z.enum(['all', 'pending', 'approved', 'rejected']).default('all'),
+  verification: z
+    .enum([
+      'all',
+      'not_required',
+      'pending',
+      'verified',
+      'rejected',
+      'mismatch',
+    ])
+    .default('all'),
   status: z.enum(['all', 'received', 'finalized', 'rejected']).default('all'),
   advertiser_id: z.string().min(1).max(128).optional(),
   publisher_id: z.string().min(1).max(128).optional(),
@@ -119,6 +129,10 @@ export class ConversionOperations {
       where.push("c.status='finalized'");
       value('c.approval_status=?', q.approval);
     }
+    if (q.verification && q.verification !== 'all') {
+      where.push("c.status='finalized'");
+      value('c.verification_state=?', q.verification);
+    }
     if (q.status !== 'all') value('c.status=?', q.status);
     for (const key of [
       'advertiser_id',
@@ -157,7 +171,7 @@ export class ConversionOperations {
     );
     const result = (
       await this.db.query<ConversionRecord & { approval_status: string }>(
-        `SELECT c.id,c.advertiser_id,c.offer_id,c.publisher_id,c.click_id,c.external_event_id,c.idempotency_key,c.event_type,c.status,c.rejection_reason,c.approval_status,c.attribution_method,c.attribution_hours,c.advertiser_payout,c.publisher_payout,c.conversion_visible_to_publisher,c.postback_eligible,c.received_at,c.finalized_at,d.name AS advertiser,o.name AS offer,p.name AS publisher ${source}
+        `SELECT c.id,c.advertiser_id,c.offer_id,c.publisher_id,c.click_id,c.external_event_id,c.idempotency_key,c.event_type,c.status,c.rejection_reason,c.approval_status,c.verification_state,c.verification_result,c.verification_payload,c.verification_requirement,c.attribution_method,c.attribution_hours,c.advertiser_payout,c.publisher_payout,c.conversion_visible_to_publisher,c.postback_eligible,c.received_at,c.finalized_at,d.name AS advertiser,o.name AS offer,p.name AS publisher ${source}
  ORDER BY c.received_at DESC,c.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
         params
       )
